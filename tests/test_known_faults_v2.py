@@ -792,6 +792,8 @@ def state_places(monkeypatch):
         "ID": ("16001", "08830", "83702"),
         "IA": ("19153", "21000", "50309"),
         "MA": ("25025", "07000", "02108"),
+        "MD": ("24510", "04000", "21201"),
+        "NV": ("32003", "40000", "89101"),
         "PA": ("42043", "32800", "17101"),
         "RI": ("44007", "59000", "02903"),
         "SC": ("45079", "16000", "29201"),
@@ -1634,6 +1636,7 @@ def test_a_partners_work(hours, wrong):
 
 
 AT_WORK = dict(employment_income=2000, weekly_hours_worked=10, weeks_worked=20)
+LEFT_SCHOOL = AT_WORK | dict(age=17, schooling="none")
 TEEN = dict(age=16, relation="child", schooling="public high school")
 POVERTY = dict(spm_unit_fpg=21640)
 
@@ -1653,7 +1656,7 @@ def asked_again(monkeypatch, name, h, sim, other):
         assert engine_inputs(changed)
     changes = [
         {
-            (key[1][0], key[2]): fact.value
+            ("".join(key[1]), key[2]): fact.value
             for key, fact in changed.facts.items()
             if fact != h.facts[key]
         }
@@ -1689,12 +1692,22 @@ def asked_again(monkeypatch, name, h, sim, other):
             [{("a", "self_employment_income"): 1500}],
         ),
         ("TX", 9000, TEEN | AT_WORK, {}, False, [{("b", "employment_income"): 1}]),
-        ("AL", 9000, PUPIL, {}, False, [{("a", "employment_income"): 1}]),
-        ("TX", 9000, PUPIL, {}, False, None),
+        ("MD", 9000, TEEN | LEFT_SCHOOL, {}, False, [{("b", "employment_income"): 1}]),
+        (
+            "TX",
+            9000,
+            PUPIL,
+            dict(child_support_expense=900),
+            False,
+            [{("a", "employment_income"): 4500}],
+        ),
+        ("NV", 9000, PUPIL, {}, False, [{("a", "employment_income"): 1}]),
+        ("AL", 9000, PUPIL, {}, False, None),
         ("LA", 9000, PUPIL, {}, False, None),
-        # Too much pay for cash aid in any state.
-        ("TX", 45000, PUPIL, dict(child_support_received=900), False, None),
-        ("AL", 45000, PUPIL, {}, False, None),
+        ("TX", 9000, PUPIL, {}, False, None),
+        # Too much pay for cash aid in any state, and in Nevada.
+        ("TX", 60000, PUPIL, dict(child_support_received=900), False, None),
+        ("NV", 30000, PUPIL, {}, False, None),
     ],
 )
 def test_cash_aid_income(
@@ -1711,20 +1724,63 @@ def test_cash_aid_income(
             assert found == (paid or again, changes)
 
 
-def test_cash_aid_for_a_family_in_a_shared_home(monkeypatch):
-    """A grandmother's pay doesn't count for her daughter's child. It does for hers."""
-    older = dict(age=50, employment_income=30000, pre_subsidy_rent=7200) | JOB
-    younger = dict(age=24, relation="child")
-    child = PUPIL | dict(age=5, relation="grandchild")
-    for parents, changes in (
-        ((("a", "b"), ("b", "c")), [{("a", "employment_income"): 1}]),
-        ((("a", "b"), ("a", "c")), []),
-    ):
-        third = child if changes else PUPIL
-        h = whole("TX", RENT | POWER, older, younger, third, parent_of=parents)
-        sim, other = Amounts(POVERTY), Amounts(dict(tanf=9))
-        found = asked_again(monkeypatch, "cash_aid_income", h, sim, other)
-        assert found == (bool(changes), changes)
+OLDER = dict(age=50, employment_income=30000, pre_subsidy_rent=7200) | JOB
+OLDER |= dict(bank_account_assets=5000)
+YOUNGER = dict(age=24, relation="child")
+BABY = PUPIL | dict(age=5, relation="grandchild")
+CAR = dict(household_vehicles_owned=1, household_vehicles_value=9000)
+OLDERS = {("a", "employment_income"): 1, ("a", "bank_account_assets"): 1}
+
+
+@pytest.mark.parametrize(
+    "home, people, parents, changes",
+    [
+        # A grandmother's pay and savings don't count for her daughter's child.
+        ({}, (OLDER, YOUNGER, BABY), "ab bc", [OLDERS]),
+        ({}, (OLDER, BABY), "", [OLDERS]),
+        # They do for her own, whose brother has left school.
+        ({}, (OLDER, YOUNGER, PUPIL), "ab ac", []),
+        (
+            {},
+            (OLDER, YOUNGER | LEFT_SCHOOL | dict(age=18), PUPIL),
+            "ab ac",
+            [{("b", "employment_income"): 1}],
+        ),
+        # Nobody knows whose the car is.
+        (
+            CAR,
+            (OLDER, YOUNGER, PUPIL),
+            "ab ac",
+            [{("", "household_vehicles_value"): 0}],
+        ),
+        (CAR, (OLDER, PUPIL), "ab", []),
+    ],
+)
+def test_cash_aid_for_a_family_in_a_shared_home(
+    monkeypatch, home, people, parents, changes
+):
+    parents = tuple(tuple(pair) for pair in parents.split())
+    h = whole("TX", RENT | POWER | home, *people, parent_of=parents)
+    sim, other = Amounts(POVERTY), Amounts(dict(tanf=9))
+    found = asked_again(monkeypatch, "cash_aid_income", h, sim, other)
+    assert found == (bool(changes), changes)
+
+
+def test_cash_aid_beside_a_stepfather(monkeypatch):
+    """Nor does all of his pay count for his wife's child."""
+    married = dict(marital_history="married")
+    h = whole(
+        "TX",
+        RENT | POWER,
+        dict(age=40, employment_income=12000, pre_subsidy_rent=7200) | JOB | married,
+        dict(age=35, relation="spouse") | married,
+        PUPIL | dict(relation="stepchild"),
+        married_to=(("a", "b"),),
+        parent_of=(("a", "c"), ("b", "c")),
+    )
+    sim, other = Amounts(POVERTY), Amounts(dict(tanf=9))
+    found = asked_again(monkeypatch, "cash_aid_income", h, sim, other)
+    assert found == (True, [{("a", "employment_income"): 1}])
 
 
 def test_cash_aid_income_in_the_engine(state_places):
@@ -1771,6 +1827,12 @@ def test_ssi_income():
         (
             0,
             PUPIL | PERMANENT,
+            PENSION | dict(child_support_expense=900),
+            [{("a", "taxable_private_pension_income"): 10000}],
+        ),
+        (
+            0,
+            PUPIL | PERMANENT,
             dict(child_support_received=900),
             [{("a", "child_support_received"): 1}],
         ),
@@ -1782,6 +1844,15 @@ def test_ssi_income_of_the_people_who_count(monkeypatch, wages, child, facts, ch
     monkeypatch.setattr(known_faults_v2, "_ssi_or_like_it", lambda *_: True)
     found = asked_again(monkeypatch, "ssi_income", h, Amounts({}), Amounts({}))
     assert found == (bool(changes), changes or [])
+
+
+@pytest.mark.parametrize("with_it, without, wrong", [(0, 1, True), (1, 1, False)])
+def test_wic_and_a_grant_for_tuition(monkeypatch, with_it, without, wrong):
+    student = COLLEGE | dict(educational_assistance=900, qualified_tuition_expenses=900)
+    h = renter("TX", 18000, PUPIL | dict(age=3, schooling="none"), **student)
+    sim, other = (Amounts(dict(is_wic_eligible=bool(x))) for x in (with_it, without))
+    found = asked_again(monkeypatch, "uncounted_income", h, sim, other)
+    assert found == (wrong, [{("a", "educational_assistance"): 0}])
 
 
 def test_a_disabled_partner():

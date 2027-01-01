@@ -16,7 +16,7 @@ from .fact_spec_v2 import EARNED, person_facts, unit_facts, units
 from .family_facts_v2 import YOUNGER
 from .health_facts_v2 import disabled, mothers
 from .retirement_facts_v2 import KIND, OUT, TAXABLE
-from .spending_facts_v2 import COUNT, PROPERTY, VALUE
+from .spending_facts_v2 import BALANCE, COUNT, PROPERTY, VALUE
 
 BUSINESS = (
     "self_employment_income",
@@ -477,9 +477,9 @@ CASH_AID_IN_A_STATE = {
     "WY": ("veterans_benefits",),
 }
 # These leave out more or less of the wages than the engine: for the first months, for
-# new families, in a new job or in the state's work program. Where the engine's zero can
-# be wrong for it, the value is true.
-CASH_AID_WAGES = dict(AL=True, CO=False, KS=False, LA=False, NV=True, VA=False)
+# new families, in a new job or in the state's work program. For a new family the
+# engine's rule is no stricter than theirs, so its zero stands, except in Nevada.
+CASH_AID_WAGES = "AL CO KS LA NV VA".split()
 WAGES, *PROFITS = EARNED[:3]
 PENSIONS = (
     "unemployment_compensation",
@@ -490,7 +490,10 @@ PENSIONS = (
     "taxable_private_pension_income",
     "tax_exempt_private_pension_income",
     "veterans_benefits",
+    "survivor_benefits",
+    "financial_assistance",
 )
+SAVINGS = "bank_account_assets", "stock_assets", "bond_assets"
 # SSI's list lacks prizes and the profit of partners and shareholders. Child support is
 # the child's income (POMS SI 00830.420), and money from an account that SSI counts as
 # property is none.
@@ -517,16 +520,19 @@ def _changed(h, sim, facts):
 
 
 def _families(h):
-    """The parents in every family with a child of up to 18. Many states pay cash aid to
-    the family, and the engine takes the whole home for it."""
+    """The parents and the members of each family with a child under 18 or a pupil of
+    18. Many states pay cash aid to it, and the engine takes the whole home for it."""
     families = []
     for child, row in person_facts(h).items():
-        if row["age"] <= 18:
+        if row["age"] < 18 or (row["age"] == 18 and row["schooling"] != "none"):
             parents = {parent for parent, other in h.parent_of if other == child}
-            for family in [f for f in families if f & parents]:
+            if row.get("relation") == "stepchild":
+                parents.discard(h.people[0])
+            members = parents | {child}
+            for family in [f for f in families if f[0] & parents]:
                 families.remove(family)
-                parents |= family
-            families.append(parents)
+                parents, members = parents | family[0], members | family[1]
+            families.append((parents, members))
     return families
 
 
@@ -537,29 +543,39 @@ def _cash_aid_income(h, sim):
     names = *CASH_AID_INCOME, *CASH_AID_IN_A_STATE.get(h.state, ())
     doubts = {}
     for person, row in people.items():
-        doubts |= _cut(person, row, names)
         # Many states take a flat share off a business, 50 percent at most.
         doubts |= _cut(person, row, PROFITS, half=True)
-        # Most states leave out what a pupil earns.
-        if row["age"] < 20 and row["schooling"] != "none":
+        # Some take off child support that somebody pays, such as Ohio.
+        if row["child_support_expense"] > 0:
+            doubts |= _cut(person, row, (WAGES, *PENSIONS), half=True)
+        doubts |= _cut(person, row, names)
+        # Most leave out what a pupil earns, and Maryland what any child does.
+        if row["age"] < 18 or (row["age"] < 20 and row["schooling"] != "none"):
             doubts |= _cut(person, row, [WAGES])
-        elif CASH_AID_WAGES.get(h.state):
-            doubts |= _cut(person, row, [WAGES, *PROFITS])
+        elif h.state == "NV":
+            doubts |= _cut(person, row, (WAGES, *PROFITS))
     paid = h.state in CASH_AID_WAGES and _has(h, WAGES)
-    families = _families(h)
-    adults = {person for person, row in people.items() if row["age"] > 18}
-    apart = [(family, adults - family) for family in families]
-    if not families or not (doubts or paid or any(others for _, others in apart)):
+    families = [(parents, set(people) - members) for parents, members in _families(h)]
+    if not families or not (doubts or paid or any(others for _, others in families)):
         return False
     if sim.calculate("tanf", h.year).any():
         return True
-    # No state takes in a new family with more pay than this.
-    limit = 2 * float(sim.calculate("spm_unit_fpg", h.year).max())
-    for family, others in apart:
-        pay = sum(people[p][n] for p in family for n in (WAGES, *PROFITS, *OWNED))
-        facts = dict(doubts)
+    # No state takes in a new family with more pay than this, Nevada's limit being 130
+    # percent of the poverty line.
+    limit = 1.3 if h.state == "NV" else 2.5
+    limit *= float(sim.calculate("spm_unit_fpg", h.year).max())
+    # The text doesn't say whose the car and the real estate of a home are.
+    shared = {
+        key: 0
+        for key, fact in h.facts.items()
+        if key[2] in (VALUE, BALANCE, *PROPERTY) and fact.value
+    }
+    for parents, others in families:
+        pay = sum(people[p][n] for p in parents for n in (WAGES, *PROFITS, *OWNED))
+        facts = doubts | (shared if others else {})
         for person in others:
-            facts |= _cut(person, people[person], (WAGES, *PROFITS, *names, *PENSIONS))
+            every = WAGES, *PROFITS, *names, *PENSIONS, *SAVINGS
+            facts |= _cut(person, people[person], every)
         if facts and pay <= limit:
             if _changed(h, sim, facts).calculate("tanf", h.year).any():
                 return True
@@ -592,9 +608,9 @@ def _ssi_income(h, sim):
             facts |= _cut(p, people[p], SSI_INCOME)
             # 92.35 percent of a profit counts (POMS SI 00820.210).
             facts |= _cut(p, people[p], PROFITS, half=True)
-            # So does a parent's pay without the child support that comes out of it.
+            # So does a parent's income without the child support that comes out of it.
             if p != person and people[p]["child_support_expense"] > 0:
-                facts |= _cut(p, people[p], [WAGES], half=True)
+                facts |= _cut(p, people[p], (WAGES, *PENSIONS), half=True)
     if not facts:
         return False
     other = _changed(h, sim, facts)
@@ -632,6 +648,18 @@ def _uncounted_income(h, sim):
         for month in _months(h):
             other = sim.calculate("meets_wic_categorical_eligibility", month)
             if (sim.calculate("is_wic_eligible", month) & ~other).any():
+                return True
+    # Federal aid that pays for tuition doesn't count for WIC (7 CFR 246.7(d)(2)(iv)).
+    grants = {
+        key: 0
+        for key, fact in h.facts.items()
+        if key[2] == "educational_assistance" and fact.value
+    }
+    if grants:
+        other = _changed(h, sim, grants)
+        for month in _months(h):
+            old, new = (s.calculate("is_wic_eligible", month) for s in (sim, other))
+            if (old != new).any():
                 return True
     if not _has(h, *GAINS):
         return False
