@@ -53,6 +53,7 @@ from policybench.draw_v2 import (
 )
 from policybench.engine_situation_v2 import published_system, situation
 from policybench.fact_spec_v2 import units
+from policybench.gate_v2 import unsaid
 from policybench.household_facts_v2 import FACTS, engine_inputs
 from policybench.question_v2 import text
 
@@ -260,6 +261,10 @@ def attempt(rows, assumed, seed):
         h, first, answers = candidate(rows, assumed, seed)
     except LeftOut as error:
         return result | {"left_out": error.reason}
+    # An answer that moves with an input that the text leaves open has no one answer.
+    if found := unsaid(h, first):
+        inputs = sorted({move.trial.name for move in found})
+        return result | {"left_out": "unsaid input", "inputs": inputs}
     result |= {
         "left_out": None,
         "home": entry(h, first),

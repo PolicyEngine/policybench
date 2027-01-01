@@ -936,6 +936,7 @@ def plant(monkeypatch, homes):
     monkeypatch.setattr(
         script, "key", lambda h, first: dict.fromkeys(script.asked(h, first), 1)
     )
+    monkeypatch.setattr(script, "unsaid", lambda h, first: [])
 
 
 def keys(output):
@@ -959,6 +960,21 @@ def test_duplicate_text_and_progress(tmp_path, monkeypatch):
         assert key["manifest"]["left_out"]["duplicate text"] == 1
         assert key["manifest"]["tried"] == 3
         assert key["manifest"]["pool"] == 2
+
+
+def test_homes_that_the_gate_refuses(tmp_path, monkeypatch):
+    plant(monkeypatch, [rows(person(age=30 + i), i=i) for i in range(1, 9)])
+    move = SimpleNamespace(trial=SimpleNamespace(name="block_geoid"))
+    monkeypatch.setattr(
+        script, "unsaid", lambda h, first: [move, move] if int(h.id) % 2 else []
+    )
+    refused = script.attempt(rows(i=3), ANY, 1)
+    assert refused == {"id": "3", "left_out": "unsaid input", "inputs": ["block_geoid"]}
+    script.draw(arguments(tmp_path), ANY)
+    public, secret = keys(tmp_path)
+    chosen = {int(home["id"]) for key in (public, secret) for home in key["homes"]}
+    assert chosen == {2, 4, 6, 8}
+    assert sum(k["manifest"]["left_out"]["unsaid input"] for k in (public, secret)) > 0
 
 
 def test_same_but_for_the_names(monkeypatch):
@@ -1404,6 +1420,23 @@ def test_rare_bounds(benefit, young, old, low, high):
     if benefit == "chip":
         for plan in ("NOW_GRP", "NOW_OWNGRP", "NOW_DIR", "NOW_MRK"):
             assert not fits(young, low, **{plan: 1})
+
+
+@pytest.mark.parametrize(
+    "facts, pay, fits",
+    [
+        (dict(age=65), 11999, True),
+        (dict(age=65), 12000, False),
+        (dict(age=64), 0, False),
+        (dict(age=9, meets_ssi_disability_criteria=True), 0, True),
+        (dict(age=30, is_blind=True), 0, True),
+    ],
+)
+def test_rare_ssi(facts, pay, fits):
+    # What the others in the home have doesn't count for this first look.
+    rich = person(employment_income=99999, employment_income_before_lsr=99999)
+    one = person(2, employment_income=pay, employment_income_before_lsr=pay, **facts)
+    assert ("ssi" in script.possible(rows(rich, one))) == fits
 
 
 def test_rare_income():

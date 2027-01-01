@@ -25,6 +25,7 @@ from tests.test_question_v2 import (
 )
 
 LAND, RENTED = PROPERTY
+FOSTER_CARE = "ms_charitable_contributions_to_qualifying_foster_care_organizations"
 
 
 def worker():
@@ -140,6 +141,7 @@ def test_nothing_unsaid():
         ("AL", ("01073", "07000", "35203")),
         ("CT", ("09003", "37000", "06103")),
         ("GA", ("13117", "none", "30040")),
+        ("MS", ("28049", "36000", "39201")),
         ("OH", ("39049", "18000", "43215")),
         ("VA", ("51760", "67000", "23219")),
     ],
@@ -156,6 +158,7 @@ def test_nothing_unsaid_elsewhere(monkeypatch, state, place):
     [
         ("IL", ("17031", "14000", "60601")),
         ("IN", ("18097", "36003", "46204")),
+        ("MO", ("29019", "15670", "65201")),
         ("TX", PLACES["TX"]),
     ],
 )
@@ -167,10 +170,25 @@ def test_nothing_unsaid_about_a_family(monkeypatch, state, place):
     assert findings(h) == {}
 
 
+def test_the_age_at_which_school_is_required(monkeypatch):
+    """Head Start takes children up to that age, and no state's is below five."""
+    from policyengine_us.system import system
+
+    age = "head_start_compulsory_school_age"
+    assert min(gate_v2.others(system.variables[age])) == 5
+    monkeypatch.setitem(PLACES, "TN", ("47037", "52006", "37201"))
+    parent = dict(age=32, pre_subsidy_rent=12000, employment_income=9000) | JOB
+    child = dict(age=5, relation="child", schooling=SCHOOL)
+    h = whole("TN", RENT | POWER, parent, child, **PARENT)
+    assert age in gate_v2.reads(h, NAMES_OF_TWO)
+    assert findings(h) == {}
+
+
 @pytest.mark.parametrize(
     "state, name, fact, value",
     [
         ("AL", "net_premium_tax_credit", "coverage", "marketplace"),
+        ("MS", FOSTER_CARE, "charitable_cash_donations", 9),
         ("NY", "nyc_unincorporated_business_credit", "partnership_income", 9),
         ("OH", "cost_of_attending_college", "schooling", "college full time"),
         ("OH", "oh_educator_expense_deduction_person", "educator_expense", 9),
@@ -307,6 +325,7 @@ def test_covered(state, name, expected):
     [
         ("CA", "in_out_of_home_care_facility"),
         ("MI", "mi_ssp_living_arrangement"),
+        ("MO", "mo_tanf_is_non_parent_caretaker"),
     ],
 )
 def test_a_child_with_another_relative(state, name):

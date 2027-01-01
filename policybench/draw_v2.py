@@ -1,6 +1,7 @@
 """Turn survey rows into v2 records. Randomness comes from random.Random."""
 
 import json
+import math
 from collections import Counter, defaultdict
 from dataclasses import replace
 from decimal import ROUND_HALF_UP, Decimal
@@ -36,6 +37,7 @@ REASONS = (
     "same survey home",
     "duplicate text",
     "engine error",
+    "unsaid input",
     "spm units",
     "not a citizen",
     "foster child",
@@ -246,25 +248,36 @@ RARE = {
     "chip": (range(19), 1.3, 4),
     "head_start": (range(3, 6), 0, 1.3),
     "reduced_price_school_meals": (range(5, 19), 1.3, 1.85),
+    # Here the person's own income counts, and the home's only in part.
+    "ssi": (range(130), 0, math.inf),
 }
+
+
+def _income(people):
+    return sum(
+        max(0, r.get(ALIASES.get(k, k), r.get(k, 0))) for r in people for k in INCOME
+    )
+
+
+def _may_get(q, row):
+    if q == "chip":
+        return all(row.get(k) != 1 for k in ("NOW_GRP", "NOW_OWNGRP", *BOUGHT))
+    if q == "ssi":
+        unable = row.get("meets_ssi_disability_criteria") or row.get("is_blind")
+        # About the full benefit for one person.
+        return (row["age"] >= 65 or unable) and _income([row]) < 12_000
+    return True
 
 
 def possible(rows):
     people = rows["person"]
-    income = sum(
-        max(0, r.get(ALIASES.get(k, k), r.get(k, 0))) for r in people for k in INCOME
-    )
     # HHS, January 2026. One guideline for all states for this first look.
-    ratio = income / (15_960 + 5_680 * (len(people) - 1))
-    plans = ("NOW_GRP", "NOW_OWNGRP", *BOUGHT)
+    ratio = _income(people) / (15_960 + 5_680 * (len(people) - 1))
     return {
         q
         for q, (ages, low, high) in RARE.items()
         if low <= ratio < high
-        and any(
-            r.get("age") in ages and (q != "chip" or all(r.get(k) != 1 for k in plans))
-            for r in people
-        )
+        and any(r.get("age") in ages and _may_get(q, r) for r in people)
     }
 
 

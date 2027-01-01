@@ -34,7 +34,8 @@ TABLE = (
 )
 # From the states' own lists for 2025 or 2026: Alabama's Schedule OC, Ohio's Schedule of
 # Credits, New Mexico's PIT-CR, Oklahoma's Schedule 511-C, Michigan's MI-1040 lines 18
-# and 19, Kentucky's Form 740 line 31. North Dakota and New Hampshire have none. The
+# and 19, Kentucky's Form 740 line 31, Mississippi's Form 80-105 line 26, for the tax
+# that a partnership or corporation paid. North Dakota and New Hampshire have none. The
 # real homes are drawn only after a second look at every state's list.
 LISTED = (
     "The engine doesn't work these out. Each one on the state's list needs a cost, a "
@@ -83,8 +84,14 @@ COVERED = {
             "is_deaf",
             "is_migratory_child",
             "is_runaway_child",
+            # For a child who left a hospital or a home with less SSI.
+            "ssi_resource_deeming_waiver",
         ),
         STATUS,
+    ),
+    "ssi_receives_public_income_maintenance": (
+        "The answers say who gets cash aid or SNAP, and known_faults_v2 leaves out "
+        "homes where either changes SSI."
     ),
     **dict.fromkeys(
         ("fl_tca_received_cash_assistance", "ia_fip_is_recipient"), RECIPIENT
@@ -120,6 +127,7 @@ COVERED = {
             "sd_ssp_care_partial_month_days",
             "sd_ssp_care_single_entry",
             "va_ag_allowable_income_exclusions",
+            "va_ag_facility_rate",
             "va_ag_is_joint_initial_month",
             "va_ag_partial_month_days",
         ),
@@ -131,6 +139,7 @@ COVERED = {
             "al_refundable_credits",
             "ky_refundable_credits",
             "mi_non_refundable_credits",
+            "ms_refundable_credits",
             "nd_refundable_credits",
             "nh_refundable_credits",
             "nj_non_refundable_credits",
@@ -161,6 +170,7 @@ COVERED = {
             "non_public_school_tuition",
             "oh_owf_verified_private_adult_care",
             "savers_credit_relevant_able_distributions",
+            "ssi_resource_deeming_excluded_military_resources",
             "va_529_plan_carryforward",
             "va_national_guard_pay",
             "va_utility_interconnect_upgrade_expenses",
@@ -244,6 +254,11 @@ UNLESS = {
     # Only from April, and only for a month without the state's help for child care.
     "nd_tanf_work_child_care_expenses": ((CARE,), ""),
     "cost_of_attending_college": (("schooling",), "college"),
+    # A credit for money given to foster care charities that the state approved.
+    "ms_charitable_contributions_to_qualifying_foster_care_organizations": (
+        ("charitable_cash_donations",),
+        "",
+    ),
     "net_premium_tax_credit": (("coverage",), "marketplace"),
     # Renting out property of one's own is no business there (Adm. Code 11-502(d)).
     "nyc_unincorporated_business_credit": (BUSINESS, ""),
@@ -466,7 +481,9 @@ def others(v):
         if v.unit == "/1":
             return (0, 0.25, 0.75, 1)
         if v.name == "head_start_compulsory_school_age":
-            return (4, 5, 7)
+            # No state requires school before the age of five (National Center for
+            # Education Statistics, State Education Practices, table 5.1).
+            return (5, 7)
         if v.unit not in (None, "currency-USD"):
             return (1, 3)
         # What somebody owns is one amount, also where it's asked by the month.
@@ -636,12 +653,14 @@ def covered(h, name) -> bool:
     if (name, h.state) in (
         ("in_out_of_home_care_facility", "CA"),
         ("mi_ssp_living_arrangement", "MI"),
+        ("mo_tanf_is_non_parent_caretaker", "MO"),
     ):
-        # The state adds more, or less, to the SSI of a child whom another takes in.
+        # The state adds more, or less, to the SSI of a child whom another takes in, or
+        # has other rules of cash aid for whoever does that.
         minors = {
             who[0]
             for (_, who, key), fact in h.facts.items()
-            if key == "age" and fact.value < 18
+            if key == "age" and fact.value < 19
         }
         return minors <= {child for _, child in h.parent_of}
     if name in UNLESS:
