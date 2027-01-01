@@ -123,6 +123,10 @@ COVERED = {
     "nm_business_sale_net_capital_gain": (
         "What was sold was shares on a stock exchange, and no business."
     ),
+    "wi_school_property_tax_credit_marital_status": (
+        "The text says who is married, and every couple lives and files together. The "
+        "engine takes everybody else for unmarried."
+    ),
     "ct_amt": (
         "Only for those who owe the federal alternative minimum tax (C.G.S. 12-700a), "
         "where known_faults_v2 leaves the home out."
@@ -135,6 +139,8 @@ COVERED = {
             "is_deceased",
             "is_migratory_child",
             "is_runaway_child",
+            # Vermont helps with the care of older children under a court's supervision.
+            "is_under_court_supervision",
             "md_tca_child_support_noncooperation",
             "oh_has_taken_oh_lump_sum_credits",
             "ok_ssp_is_excluded",

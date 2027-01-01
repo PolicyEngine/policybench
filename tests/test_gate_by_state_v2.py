@@ -125,6 +125,19 @@ def partner(state):
     )
 
 
+def mother_with_pay(state):
+    """A mother with a job and a son of 14."""
+    pay = dict(employment_income=40000, is_female=True) | JOB
+    return whole(
+        state,
+        RENT | POWER,
+        dict(age=38, pre_subsidy_rent=12000, bank_account_assets=900) | pay,
+        dict(age=14, relation="child", schooling="public high school"),
+        parent_of=(("a", "b"),),
+        dependent_of=(("b", "a"),),
+    )
+
+
 def gainer(state):
     """Somebody who sold shares."""
     money = dict(employment_income=40000, long_term_capital_gains=14000) | JOB
@@ -205,6 +218,12 @@ OK_EITC = "ok_gross_income_federal_eitc_received", "ok_gross_income_state_eitc_r
         ),
         (family, "OK", ("self_employment_income_last_year",), YEARS),
         (family, "RI", ("ri_works_is_excluded_from_assistance_unit",), UNWRITTEN),
+        (
+            mother_with_pay,
+            "WI",
+            ("wi_school_property_tax_credit_marital_status",),
+            "Maya has never married.",
+        ),
         (family, "WV", ("wv_works_countable_real_estate_equity",), UNWRITTEN),
         (family, "WY", ("wy_power_reported_cash_assets",), "worth the same all year"),
         (older, "OK", OK_EITC, YEARS),
@@ -264,6 +283,15 @@ def test_what_a_state_asks_about_the_year_before(monkeypatch, state, words):
     assert words in question_v2.text(h, named(h))
     assert found(h) == set()
     without(monkeypatch, *gate_v2.YEAR_BEFORE)
+    assert found(h)
+
+
+def test_a_status_that_opens_other_questions(monkeypatch):
+    """A court's supervision would count for care that nobody here pays for."""
+    h = mother_with_pay("VT")
+    assert UNWRITTEN in question_v2.text(h, named(h))
+    assert found(h) == set()
+    without(monkeypatch, "is_under_court_supervision")
     assert found(h)
 
 
