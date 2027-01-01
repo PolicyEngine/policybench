@@ -94,8 +94,9 @@ ALWAYS = (
         ),
     ),
     Settled(
-        "Whoever gets SSI also gets what the state adds to it, and people who are old, "
-        "blind or disabled get the state's own cash aid for them if they qualify. "
+        "Whoever gets SSI also gets what the state adds to it. Nobody is approved for "
+        "care or other services for which a state adds more. People who are old, blind "
+        "or disabled get the state's own cash aid for them if they qualify. "
         "Nobody gets general assistance, general relief or any other benefit that is "
         "neither listed above nor asked about below.",
         {

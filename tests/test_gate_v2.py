@@ -447,6 +447,20 @@ def test_a_child_with_another_relative(state, name):
     assert gate_v2.covered(home("TX"), name)
 
 
+@pytest.mark.parametrize(
+    "job, settled",
+    [("waiter in a restaurant", True), ("hotel porter", True), ("bartender", False)],
+)
+def test_tips_and_the_business_of_the_employer(monkeypatch, job, settled):
+    monkeypatch.setitem(PLACES, "FL", ("12073", "70600", "32301"))
+    pay = dict(employment_income=30000, tip_income=9000, tipped_occupation=job) | JOB
+    h = whole("FL", RENT | POWER, dict(age=33, pre_subsidy_rent=10200) | pay)
+    assert f"as a {job}." in question_v2.text(h, {"a": "Maya"})
+    found = {m.trial.name for m in gate_v2.unsaid(h, {"a": "Maya"})}
+    assert found == (set() if settled else {"business_is_sstb"})
+    assert gate_v2.covered(carpenter(), "business_is_sstb")
+
+
 def king_county(monkeypatch, place):
     from tests.test_question_v2 import JOB, PLACES
 
