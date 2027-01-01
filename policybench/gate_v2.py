@@ -83,6 +83,10 @@ COVERED = {
         ("csrs_retirement_pay", "taxable_federal_pension_income"),
         "Every workplace pension is private.",
     ),
+    **dict.fromkeys(
+        ("roth_401k_contributions_desired", "traditional_401k_contributions_desired"),
+        "The text gives what was paid in, and the engine then takes that.",
+    ),
     "state_or_federal_salary": (
         "Every employer is private, or for a teacher a public school, and in Virginia "
         "a county or a city runs those (Va. Code 22.1-28)."
