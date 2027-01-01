@@ -1,28 +1,60 @@
 """Inputs of single states that the question settles, and homes where it doesn't.
 
-Without its entry each of these would keep a home out, so an entry never hides an input
-that couldn't change an answer. All homes are invented.
+Without its entry each of these would keep a home out, so an entry never stands for an
+input that couldn't change an answer. All homes are invented.
 """
 
 import pytest
 
-from policybench import engine_situation_v2, gate_v2, household_facts_v2, question_v2
+from policybench import gate_v2, household_facts_v2, question_v2
 from policybench.spending_facts_v2 import PROPERTY
-from tests.test_question_v2 import JOB, PARENT, PLACES, POWER, RENT, whole
+from tests.test_question_v2 import JOB, PLACES, POWER, RENT, SCHOOL, whole
 
 LAND, _ = PROPERTY
-NAMES = {"a": "Maya", "b": "June"}
+NAMES = {"a": "Maya", "b": "June", "c": "Ruth", "d": "Owen"}
+# The county, the place and the ZIP code of one city.
 CITIES = {
-    "DE": ("10001", "21200", "19901"),
-    "HI": ("15003", "71550", "96813"),
-    "ME": ("23005", "60545", "04101"),
-    "MT": ("30111", "06550", "59101"),
-    "NY": ("36001", "01000", "12207"),
-    "RI": ("44007", "59000", "02903"),
-    "WY": ("56021", "13900", "82001"),
+    row[:2]: tuple(row[3:].split())
+    for row in """
+AK 02020 03000 99501
+AL 01073 07000 35203
+CA 06067 64000 95814
+CT 09003 37000 06103
+DC 11001 50000 20001
+DE 10001 21200 19901
+HI 15003 71550 96813
+IA 19153 21000 50309
+ID 16001 08830 83702
+IL 17167 72000 62701
+IN 18097 36003 46204
+KY 21111 48006 40202
+MA 25025 07000 02108
+MD 24510 04000 21201
+ME 23005 60545 04101
+MT 30111 06550 59101
+NC 37183 55000 27601
+ND 38017 25700 58102
+NE 31055 37000 68102
+NH 33011 45140 03101
+NJ 34013 51000 07102
+NM 35001 02000 87102
+NY 36001 01000 12207
+OH 39049 18000 43215
+OK 40109 55000 73102
+PA 42043 32800 17101
+RI 44007 59000 02903
+VA 51760 67000 23219
+VT 50007 10675 05401
+WI 55025 48000 53703
+WV 54039 14600 25301
+WY 56021 13900 82001
+""".strip().splitlines()
 }
 HOME = "Everybody named here lives in the home for all of 2026"
 CITIZENS = "Everybody is a citizen of the United States"
+YEARS = "nothing from an earlier year changes the taxes for 2026"
+UNWRITTEN = "What isn't written isn't the case"
+NO_HELP = "nobody helps to pay for it"
 
 
 @pytest.fixture(autouse=True)
@@ -40,22 +72,19 @@ def worker(state, **shared):
 
 def family(state, **shared):
     """A mother without pay, so that cash aid is near."""
-    mother = dict(
-        age=30, is_female=True, pre_subsidy_rent=7200, bank_account_assets=300
+    return whole(
+        state,
+        RENT | POWER | shared,
+        dict(age=30, is_female=True, pre_subsidy_rent=7200, bank_account_assets=300),
+        dict(age=4, relation="child"),
+        dict(age=8, relation="child", schooling=SCHOOL),
+        parent_of=(("a", "b"), ("a", "c")),
+        dependent_of=(("b", "a"), ("c", "a")),
     )
-    child = dict(age=4, relation="child")
-    return whole(state, RENT | POWER | shared, mother, child, **PARENT)
-
-
-def disabled(state):
-    flags = "is_disabled", "meets_ssi_disability_criteria"
-    flags = dict.fromkeys((*flags, "is_permanently_and_totally_disabled"), True)
-    facts = dict(age=45, pre_subsidy_rent=4800, bank_account_assets=300)
-    return whole(state, RENT | POWER, facts | flags)
 
 
 def older(state):
-    """Owners with a gain and a loss."""
+    """Owners with pensions, a gain and a loss."""
     both = dict(marital_history="married", medicare_part_b_premium=2435)
     return whole(
         state,
@@ -71,6 +100,19 @@ def older(state):
     )
 
 
+def partner(state):
+    """Somebody who has a share of a partnership and works there."""
+    return whole(
+        state,
+        RENT | POWER,
+        dict(age=35, pre_subsidy_rent=11000, bank_account_assets=2000)
+        | dict(partnership_income=14000, partnership_activity="printing")
+        | dict(partnership_self_employment_net_earnings=14000)
+        | dict(works_in_the_business=True)
+        | JOB,
+    )
+
+
 def named(h):
     return {p: NAMES[p] for p in h.people}
 
@@ -79,38 +121,67 @@ def found(h):
     return {m.trial.name for m in gate_v2.unsaid(h, named(h))}
 
 
+def without(monkeypatch, *names):
+    """The gate as if it had no entry for these inputs."""
+    settled = gate_v2.covered
+    monkeypatch.setattr(
+        gate_v2, "covered", lambda h, name: name not in names and settled(h, name)
+    )
+    for name in names:
+        monkeypatch.delitem(gate_v2.UNTRIED, name, raising=False)
+
+
+DATES = (
+    "mt_tanf_immigration_screen_date",
+    "mt_tanf_qualified_status_date",
+    "mt_tanf_us_entry_date",
+)
+OK_EITC = "ok_gross_income_federal_eitc_received", "ok_gross_income_state_eitc_received"
+
+
 @pytest.mark.parametrize(
-    "make, state, name, words",
+    "make, state, names, words",
     [
         (
             worker,
             "DE",
-            "de_wilmington_nonresident_earnings",
+            ("de_wilmington_nonresident_earnings",),
             "in the same city, town or rural area as the home",
         ),
-        (worker, "HI", "hi_required_to_itemize", CITIZENS),
+        (worker, "HI", ("hi_required_to_itemize",), CITIZENS),
         (
             worker,
             "ME",
-            "me_affordability_payment_subtraction_reported",
+            ("me_affordability_payment_subtraction_reported",),
             "any other benefit that is neither listed above nor asked about below",
         ),
-        (disabled, "ME", "me_ssp_living_arrangement", HOME),
-        (worker, "MT", "mt_tanf_immigration_screen_date", CITIZENS),
-        (worker, "MT", "mt_tanf_qualified_status_date", CITIZENS),
-        (worker, "MT", "mt_tanf_us_entry_date", CITIZENS),
-        (worker, "RI", "ri_pregnancy_end_date", "What isn't written isn't the case"),
-        (family, "WY", "wy_power_reported_cash_assets", "worth the same all year"),
+        (worker, "MT", DATES, CITIZENS),
+        (worker, "RI", ("ri_pregnancy_end_date",), UNWRITTEN),
+        (worker, "VA", ("state_or_federal_salary",), "a private company for everybody"),
+        (family, "IA", ("ia_fip_reported_caretaker_role",), HOME),
+        (
+            family,
+            "IA",
+            ("ia_fip_receives_state_supplementary_assistance",),
+            UNWRITTEN,
+        ),
+        (family, "MA", ("boarder_income", "roomer_income"), UNWRITTEN),
+        (family, "MD", ("md_tca_child_support_noncooperation",), UNWRITTEN),
+        (family, "OK", ("self_employment_income_last_year",), YEARS),
+        (family, "RI", ("ri_works_is_excluded_from_assistance_unit",), UNWRITTEN),
+        (family, "WV", ("wv_works_countable_real_estate_equity",), UNWRITTEN),
+        (family, "WY", ("wy_power_reported_cash_assets",), "worth the same all year"),
+        (older, "OK", OK_EITC, YEARS),
+        (older, "PA", ("csrs_retirement_pay",), "pension"),
+        (partner, "CA", ("eitc_passive_income_also_in_earned_income",), "500 hours"),
     ],
 )
-def test_an_entry_that_the_question_gives(monkeypatch, make, state, name, words):
+def test_entries_that_the_question_gives(monkeypatch, make, state, names, words):
     h = make(state)
     assert words in question_v2.text(h, named(h))
     assert found(h) == set()
-    for register in (gate_v2.COVERED, gate_v2.UNTRIED):
-        if name in register:
-            monkeypatch.delitem(register, name)
-    assert found(h) == {name}
+    without(monkeypatch, *names)
+    assert found(h) == set(names)
 
 
 @pytest.mark.parametrize(
@@ -122,15 +193,17 @@ def test_an_entry_that_the_question_gives(monkeypatch, make, state, name, words)
             "schedule_d_capital_gain_distributions",
             "What was sold was shares",
         ),
+        (worker, "ID", "property_sales_net_capital_gain", UNWRITTEN),
         (
             worker,
-            "RI",
-            "ri_section_179_expense_add_back",
-            "What isn't written isn't the case",
+            "VT",
+            "long_term_capital_gains_on_assets_eligible_for_vt_exclusion",
+            UNWRITTEN,
         ),
+        (worker, "RI", "ri_section_179_expense_add_back", UNWRITTEN),
     ],
 )
-def test_an_input_that_the_record_sets(monkeypatch, make, state, name, words):
+def test_inputs_that_the_record_sets(monkeypatch, make, state, name, words):
     h = make(state)
     assert words in question_v2.text(h, named(h))
     assert found(h) == set()
@@ -149,8 +222,11 @@ def test_cash_aid_in_the_year_before(monkeypatch, state):
     h = older(state)
     words = "nobody got any benefit that is asked about below before 2026"
     assert words in question_v2.text(h, named(h))
+    assert ("spm_unit", h.people, "receives_tanf") in household_facts_v2.engine_inputs(
+        h
+    )
     assert found(h) == set()
-    monkeypatch.setattr(engine_situation_v2, "EARLIER", ())
+    without(monkeypatch, "receives_tanf")
     assert found(h)
 
 
@@ -165,6 +241,7 @@ def test_cash_aid_in_the_year_before(monkeypatch, state):
             "me_property_tax_fairness_credit_utilities_in_rent_amount",
         ),
         # Nor which part of other land the state wouldn't count.
+        (family, "WV", {LAND: 60000}, "wv_works_countable_real_estate_equity"),
         (family, "WY", {LAND: 60000}, "wy_power_nonexempt_parcel_equities"),
     ],
 )

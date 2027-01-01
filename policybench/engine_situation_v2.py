@@ -14,9 +14,6 @@ GROUPS = {
     "spm_unit": "spm_units",
     "household": "households",
 }
-# The text says that nobody got cash aid before the year, and some states ask about the
-# last months before.
-EARLIER = ("receives_tanf",)
 
 
 def situation(h, inputs, variables) -> dict:
@@ -25,8 +22,7 @@ def situation(h, inputs, variables) -> dict:
     def periods(name, value):
         period = variables[name].definition_period
         if period == "month":
-            years = (h.year - 1, h.year) if name in EARLIER else (h.year,)
-            return {f"{y}-{month:02d}": value for y in years for month in range(1, 13)}
+            return {f"{h.year}-{month:02d}": value for month in range(1, 13)}
         return {"ETERNITY" if period == "eternity" else h.year: value}
 
     people = {person: {} for person in h.people}

@@ -121,6 +121,11 @@ ALWAYS = (
         {
             ("person", "ia_employee_owner_stock_capital_gain"): 0.0,
             ("person", "schedule_d_capital_gain_distributions"): 0.0,
+            (
+                "person",
+                "long_term_capital_gains_on_assets_eligible_for_vt_exclusion",
+            ): 0.0,
+            ("tax_unit", "property_sales_net_capital_gain"): 0.0,
             ("person", "collectibles_gain_or_loss"): 0.0,
             ("person", "long_term_capital_gains_on_collectibles"): 0.0,
             ("person", "long_term_capital_gains_on_small_business_stock"): 0.0,
