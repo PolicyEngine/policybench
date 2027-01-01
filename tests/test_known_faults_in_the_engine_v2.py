@@ -1409,7 +1409,7 @@ HOMES = {
     ),
     "MD blind child": (
         "disability_kind",
-        {REFUND: 0},
+        {REFUND: 1992.15},
         "MD",
         HOME,
         [adult(bank_account_assets=10000) | pay(15000), CHILD | dict(is_blind=True)],
