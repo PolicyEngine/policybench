@@ -112,10 +112,6 @@ COVERED = {
         ),
         CARE_IS_PAID,
     ),
-    "ssi_receives_public_income_maintenance": (
-        "The answers say who gets cash aid or SNAP, and known_faults_v2 leaves out "
-        "homes where either changes SSI."
-    ),
     **dict.fromkeys(
         ("fl_tca_received_cash_assistance", "ia_fip_is_recipient"), RECIPIENT
     ),

@@ -988,7 +988,7 @@ def choose(answers, floors, size, states, rng, extra=frozenset()):
     One pass through the shuffled homes takes whatever helps a floor. If that isn't
     enough, homes change places one by one: one with something that is short comes in,
     and the one that is missed least goes. What is left over fills up in random order.
-    Extras only come in where the others aren't enough.
+    Extras only come in where the search finds no set without them.
     """
     if extra:
         others = {i: row for i, row in answers.items() if i not in extra}

@@ -171,7 +171,8 @@ def test_nothing_unsaid_about_a_family(monkeypatch, state, place):
 
 
 def test_the_age_at_which_school_is_required(monkeypatch):
-    """Head Start takes children up to that age, and no state's is below five."""
+    """Head Start takes children up to that age. No state's is below five, except in
+    Iowa's state preschool."""
     from policyengine_us.system import system
 
     age = "head_start_compulsory_school_age"
@@ -255,6 +256,28 @@ def test_nothing_unsaid_about_child_care(monkeypatch, state, place, pay):
     """Nobody helps to pay for it, and what a state would ask for doesn't matter."""
     h = poor_family(monkeypatch, state, place, pay, 3600)
     assert findings(h) == {}
+
+
+def test_a_childs_ssi_beside_a_brother(monkeypatch):
+    """If the brother gets SNAP, no part of his mother's pay is set aside for him (20
+    CFR 416.1142(a)(8), 416.1163(b)). SSI is then lower and SNAP starts, so the home has
+    two sets of answers that fit together."""
+    monkeypatch.setitem(PLACES, "OH", ("39049", "18000", "43215"))
+    mother = dict(age=36, pre_subsidy_rent=14100, employment_income=43500) | JOB
+    conditions = "is_disabled", "meets_ssi_disability_criteria"
+    conditions = *conditions, "is_permanently_and_totally_disabled"
+    children = [dict(age=n, relation="child", schooling=SCHOOL) for n in (9, 7)]
+    links = dict(
+        parent_of=(("a", "b"), ("a", "c")), dependent_of=(("b", "a"), ("c", "a"))
+    )
+    children[0] |= dict.fromkeys(conditions, True)
+    h = whole("OH", RENT | POWER, mother, *children, **links)
+    names = dict(a="Ana", b="Ben", c="Carl")
+    assert any(
+        m.trial.name == "ssi_receives_public_income_maintenance"
+        and {"ssi", "snap"} <= set(m.changes)
+        for m in gate_v2.unsaid(h, names)
+    )
 
 
 def test_colorado_takes_nothing_off_a_high_bill(monkeypatch):
