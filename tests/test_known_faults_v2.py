@@ -662,7 +662,10 @@ def test_ca_tanf_october():
     checked(renter("CA", 90000, PUPIL))
 
 
-@pytest.mark.parametrize("interest,faults", [(930, ["ca_tanf_october"]), (947, [])])
+@pytest.mark.parametrize(
+    "interest, faults",
+    [(930, ["ca_tanf_october", "cash_aid_income"]), (947, ["cash_aid_income"])],
+)
 def test_ca_tanf_that_only_october_brings(interest, faults):
     facts = dict(taxable_interest_income=12 * interest, bank_account_assets=500)
     sim = checked(renter("CA", 0, PUPIL, included=True, **facts), *faults)
@@ -789,6 +792,8 @@ def state_places(monkeypatch):
         "ID": ("16001", "08830", "83702"),
         "IA": ("19153", "21000", "50309"),
         "MA": ("25025", "07000", "02108"),
+        "MD": ("24510", "04000", "21201"),
+        "NV": ("32003", "40000", "89101"),
         "PA": ("42043", "32800", "17101"),
         "RI": ("44007", "59000", "02903"),
         "SC": ("45079", "16000", "29201"),
@@ -975,7 +980,7 @@ def test_state_ca_mortgages():
         home_mortgage_interest=20000,
         second_residence_mortgage_interest=12000,
     )
-    for balance, faults in [(250001, ["ca_return"]), (250000, [])]:
+    for balance, faults in [(250001, ["large_mortgage", "ca_return"]), (250000, [])]:
         loan = dict(second_home_mortgage_balance=balance)
         checked(whole("CA", home | loan, owner), *faults)
 
@@ -1239,6 +1244,12 @@ WIDOWED = dict(marital_history="widowed", spouse_death_year=2020)
 SUPPORT = dict(child_support_received=9)
 DUE = dict(adjusted_gross_income=43000, pa_total_taxable_income=43001, pa_cdcc=9)
 TAXED = dict(ut_income_tax_before_refundable_credits=500)
+WORKING_PARTNER = dict(
+    partnership_income=9000,
+    partnership_activity="printing",
+    partnership_self_employment_net_earnings=9000,
+    works_in_the_business=True,
+)
 LOW = dict(adjusted_gross_income=30000, earned_income=20000, va_taxable_income=1)
 ITEMIZED = dict(tax_unit_itemizes=True, state_withheld_income_tax=900)
 
@@ -1551,6 +1562,348 @@ def test_more_lines(more_places, state, facts):
 def test_more_care(more_places):
     assert hits("state_line", renter("NM", 30000, CARE))
     assert not hits("state_line", renter("NM", 30000, PUPIL))
+
+
+def hit(name, h, sim):
+    """`hits` for a fault of every state."""
+    from policybench.known_faults_v2 import FAULTS
+
+    return next(f for f in FAULTS if f.name == name).hits(h, sim)
+
+
+SHARE = PARTNER | dict(partnership_income=100)
+FUND = dict(non_sch_d_capital_gains=100, stock_assets=5000)
+SOLD = dict(long_term_capital_gains=100, stock_assets=5000)
+
+
+@pytest.mark.parametrize(
+    "facts, amounts, wrong",
+    [
+        (SHARE, dict(snap=9), True),
+        (PARTNER | dict(s_corp_income=100), dict(snap=9), True),
+        (FUND, dict(snap=9), True),
+        (dict(workers_compensation=100), dict(snap=9), False),
+        (SHARE, dict(is_wic_eligible=True), True),
+        (LAWYER | dict(sstb_self_employment_income=100), dict(snap=9), False),
+        (
+            LAWYER | dict(sstb_self_employment_income=100),
+            dict(is_wic_eligible=True),
+            True,
+        ),
+        # Another benefit is enough for these.
+        (
+            SHARE,
+            dict(is_wic_eligible=True, meets_wic_categorical_eligibility=True),
+            False,
+        ),
+        (SHARE, dict(is_head_start_eligible=True), True),
+        (dict(taxable_ira_distributions=100), dict(is_head_start_eligible=True), True),
+        (
+            SHARE,
+            dict(
+                is_head_start_eligible=True, is_head_start_categorically_eligible=True
+            ),
+            False,
+        ),
+        (SOLD, dict(free_school_meals=9), True),
+        (SOLD, dict(reduced_price_school_meals=9), True),
+        (
+            SOLD,
+            dict(free_school_meals=9, state_has_universal_free_school_meals=True),
+            False,
+        ),
+        ({}, dict(snap=9, is_wic_eligible=True, free_school_meals=9), False),
+    ],
+)
+def test_uncounted_income(facts, amounts, wrong):
+    h = renter("TX", 18000, PUPIL, **facts)
+    assert hit("uncounted_income", h, Amounts(amounts)) == wrong
+    assert not hit("uncounted_income", h, Amounts({}))
+
+
+@pytest.mark.parametrize("state", ["OR", "TX"])
+def test_oregons_businesses(state):
+    h = renter(state, 0, **CARPENTER | JOB)
+    assert hit("uncounted_income", h, Amounts(dict(snap=9))) == (state == "OR")
+
+
+@pytest.mark.parametrize("hours, wrong", [(15, True), (19, False)])
+def test_a_partners_work(hours, wrong):
+    """SNAP asks for 80 hours in a month, or for enough pay."""
+    adult = dict(age=35, pre_subsidy_rent=7200, weekly_hours_worked=hours)
+    h = whole("TX", RENT | POWER, adult | WORKING_PARTNER | dict(weeks_worked=52))
+    assert hit("uncounted_income", h, Amounts({})) == wrong
+
+
+AT_WORK = dict(employment_income=2000, weekly_hours_worked=10, weeks_worked=20)
+LEFT_SCHOOL = AT_WORK | dict(age=17, schooling="none")
+TEEN = dict(age=16, relation="child", schooling="public high school")
+POVERTY = dict(spm_unit_fpg=21640)
+
+
+def asked_again(monkeypatch, name, h, sim, other):
+    """Whether the rule takes the home, and the homes that it gives the engine again."""
+    seen = []
+
+    def simulation(changed, system):
+        seen.append(changed)
+        return other
+
+    monkeypatch.setattr(known_faults_v2, "_simulation", simulation)
+    sim.tax_benefit_system = None
+    wrong = hit(name, h, sim)
+    for changed in seen:
+        assert engine_inputs(changed)
+    changes = [
+        {
+            ("".join(key[1]), key[2]): fact.value
+            for key, fact in changed.facts.items()
+            if fact != h.facts[key]
+        }
+        for changed in seen
+    ]
+    return wrong, changes
+
+
+@pytest.mark.parametrize(
+    "state, wages, child, facts, paid, changes",
+    [
+        # Where the engine pays, one income in doubt is enough.
+        ("TX", 9000, PUPIL, dict(child_support_received=900), True, []),
+        ("TX", 9000, PUPIL, SHARE, True, []),
+        ("TX", 9000, PUPIL, {}, True, None),
+        ("LA", 9000, PUPIL, {}, True, []),
+        ("TX", 9000, TEEN | AT_WORK, {}, True, []),
+        # Where it doesn't, it's asked again without that income.
+        (
+            "TX",
+            9000,
+            PUPIL,
+            dict(child_support_received=900, workers_compensation=9),
+            False,
+            [{("a", "child_support_received"): 1, ("a", "workers_compensation"): 1}],
+        ),
+        (
+            "TX",
+            9000,
+            PUPIL,
+            CARPENTER,
+            False,
+            [{("a", "self_employment_income"): 1500}],
+        ),
+        ("TX", 9000, TEEN | AT_WORK, {}, False, [{("b", "employment_income"): 1}]),
+        ("MD", 9000, TEEN | LEFT_SCHOOL, {}, False, [{("b", "employment_income"): 1}]),
+        (
+            "TX",
+            9000,
+            PUPIL,
+            dict(child_support_expense=900),
+            False,
+            [{("a", "employment_income"): 4500}],
+        ),
+        ("NV", 9000, PUPIL, {}, False, [{("a", "employment_income"): 1}]),
+        ("AL", 9000, PUPIL, {}, False, None),
+        ("LA", 9000, PUPIL, {}, False, None),
+        ("TX", 9000, PUPIL, {}, False, None),
+        # Too much pay for cash aid in any state, and in Nevada.
+        ("TX", 60000, PUPIL, dict(child_support_received=900), False, None),
+        ("NV", 30000, PUPIL, {}, False, None),
+    ],
+)
+def test_cash_aid_income(
+    state_places, monkeypatch, state, wages, child, facts, paid, changes
+):
+    h = renter(state, wages, child, **facts)
+    for again in (True, False):
+        sim = Amounts(POVERTY | dict(tanf=9 * paid))
+        other = Amounts(dict(tanf=9 * again))
+        found = asked_again(monkeypatch, "cash_aid_income", h, sim, other)
+        if changes is None:
+            assert found == (False, [])
+        else:
+            assert found == (paid or again, changes)
+
+
+OLDER = dict(age=50, employment_income=30000, pre_subsidy_rent=7200) | JOB
+OLDER |= dict(bank_account_assets=5000)
+YOUNGER = dict(age=24, relation="child")
+BABY = PUPIL | dict(age=5, relation="grandchild")
+CAR = dict(household_vehicles_owned=1, household_vehicles_value=9000)
+OLDERS = {("a", "employment_income"): 1, ("a", "bank_account_assets"): 1}
+
+
+@pytest.mark.parametrize(
+    "home, people, parents, changes",
+    [
+        # A grandmother's pay and savings don't count for her daughter's child.
+        ({}, (OLDER, YOUNGER, BABY), "ab bc", [OLDERS]),
+        ({}, (OLDER, BABY), "", [OLDERS]),
+        # They do for her own, whose brother has left school.
+        ({}, (OLDER, YOUNGER, PUPIL), "ab ac", []),
+        (
+            {},
+            (OLDER, YOUNGER | LEFT_SCHOOL | dict(age=18), PUPIL),
+            "ab ac",
+            [{("b", "employment_income"): 1}],
+        ),
+        # Nobody knows whose the car is.
+        (
+            CAR,
+            (OLDER, YOUNGER, PUPIL),
+            "ab ac",
+            [{("", "household_vehicles_value"): 0}],
+        ),
+        (CAR, (OLDER, PUPIL), "ab", []),
+    ],
+)
+def test_cash_aid_for_a_family_in_a_shared_home(
+    monkeypatch, home, people, parents, changes
+):
+    parents = tuple(tuple(pair) for pair in parents.split())
+    h = whole("TX", RENT | POWER | home, *people, parent_of=parents)
+    sim, other = Amounts(POVERTY), Amounts(dict(tanf=9))
+    found = asked_again(monkeypatch, "cash_aid_income", h, sim, other)
+    assert found == (bool(changes), changes)
+
+
+def test_cash_aid_beside_a_stepfather(monkeypatch):
+    """Nor does all of his pay count for his wife's child."""
+    married = dict(marital_history="married")
+    h = whole(
+        "TX",
+        RENT | POWER,
+        dict(age=40, employment_income=12000, pre_subsidy_rent=7200) | JOB | married,
+        dict(age=35, relation="spouse") | married,
+        PUPIL | dict(relation="stepchild"),
+        married_to=(("a", "b"),),
+        parent_of=(("a", "c"), ("b", "c")),
+    )
+    sim, other = Amounts(POVERTY), Amounts(dict(tanf=9))
+    found = asked_again(monkeypatch, "cash_aid_income", h, sim, other)
+    assert found == (True, [{("a", "employment_income"): 1}])
+
+
+def test_cash_aid_income_in_the_engine(state_places):
+    """Michigan leaves out child support that the other parent pays directly, and the
+    engine's cash aid ends."""
+    h = renter("MI", 0, PUPIL, child_support_received=12000)
+    sim = simulated(h)
+    assert not sim.calculate("tanf", 2026).any()
+    assert hit("cash_aid_income", h, sim)
+    h = renter("MI", 60000, PUPIL, child_support_received=12000)
+    assert not hit("cash_aid_income", h, simulated(h))
+
+
+PRIZE = dict(
+    miscellaneous_income=500, miscellaneous_income_source="an award for a short story"
+)
+RETIRED = SENIOR | dict(social_security_retirement=6000)
+
+
+def test_ssi_income():
+    """A prize isn't in the engine's list, and it counts (20 CFR 416.1121(f))."""
+    for facts, wrong in (
+        (RETIRED | PRIZE, True),
+        (RETIRED, False),
+        (RETIRED | PRIZE | dict(taxable_private_pension_income=60000), False),
+    ):
+        h = renter("TX", 0, **facts)
+        assert hit("ssi_income", h, simulated(h)) == wrong
+
+
+@pytest.mark.parametrize(
+    "wages, child, facts, changes",
+    [
+        (0, PUPIL, PRIZE, None),
+        (0, PUPIL, PERMANENT | PRIZE, [{("a", "miscellaneous_income"): 1}]),
+        (9000, PUPIL, dict(is_blind=True), [{("a", "employment_income"): 4500}]),
+        (9000, PUPIL | PERMANENT, {}, None),
+        (
+            9000,
+            PUPIL | PERMANENT,
+            dict(child_support_expense=900),
+            [{("a", "employment_income"): 4500}],
+        ),
+        (
+            0,
+            PUPIL | PERMANENT,
+            PENSION | dict(child_support_expense=900),
+            [{("a", "taxable_private_pension_income"): 10000}],
+        ),
+        (
+            0,
+            PUPIL | PERMANENT,
+            dict(child_support_received=900),
+            [{("a", "child_support_received"): 1}],
+        ),
+        (0, PUPIL | PERMANENT, OWNER, [{("a", "self_employment_income"): 1500}]),
+    ],
+)
+def test_ssi_income_of_the_people_who_count(monkeypatch, wages, child, facts, changes):
+    h = renter("TX", wages, child, **facts)
+    monkeypatch.setattr(known_faults_v2, "_ssi_or_like_it", lambda *_: True)
+    found = asked_again(monkeypatch, "ssi_income", h, Amounts({}), Amounts({}))
+    assert found == (bool(changes), changes or [])
+
+
+@pytest.mark.parametrize("with_it, without, wrong", [(0, 1, True), (1, 1, False)])
+def test_wic_and_a_grant_for_tuition(monkeypatch, with_it, without, wrong):
+    student = COLLEGE | dict(educational_assistance=900, qualified_tuition_expenses=900)
+    h = renter("TX", 18000, PUPIL | dict(age=3, schooling="none"), **student)
+    sim, other = (Amounts(dict(is_wic_eligible=bool(x))) for x in (with_it, without))
+    found = asked_again(monkeypatch, "uncounted_income", h, sim, other)
+    assert found == (wrong, [{("a", "educational_assistance"): 0}])
+
+
+def test_a_disabled_partner():
+    """California and Illinois ask for work, and the engine doesn't see a partner's."""
+    h = renter("TX", 0, is_disabled=True, **JOB, **WORKING_PARTNER)
+    assert hit("ssi_income", h, None)
+
+
+@pytest.mark.parametrize("grant, wrong", [(1000, False), (1001, True)])
+def test_taxable_scholarship(grant, wrong):
+    student = COLLEGE | dict(educational_assistance=grant)
+    h = renter("TX", 18000, **student, qualified_tuition_expenses=1000)
+    assert hit("taxable_scholarship", h, None) == wrong
+
+
+@pytest.mark.parametrize("state", ["DE", "ND", "OH", "WV"])
+def test_a_partners_line(state_places, state):
+    assert hits("state_line", renter(state, 18000, **WORKING_PARTNER))
+    assert not hits("state_line", renter(state, 18000))
+
+
+def test_partners_care_credit():
+    partner = PARTNER | dict(partnership_income=9000)
+    earned = dict(partnership_self_employment_net_earnings=9000)
+    works = partner | earned | dict(works_in_the_business=True)
+    for facts, child, wrong in (
+        (works, CARE, True),
+        (partner, CARE, False),
+        (works, PUPIL, False),
+        ({}, CARE, False),
+    ):
+        h = renter("TX", 18000, child, **facts)
+        assert hit("partners_care_credit", h, None) == wrong
+
+
+def test_large_mortgage():
+    h = renter("TX", 18000)
+    name = "non_deductible_mortgage_interest_tax_unit"
+    assert hit("large_mortgage", h, Amounts({name: 5}))
+    assert not hit("large_mortgage", h, Amounts({}))
+
+
+@pytest.mark.parametrize("second, wrong", [(4800, True), (60000, False), (0, False)])
+def test_mo_couple(second, wrong):
+    """$60,000 and $4,800 make 92.59 and 7.41 percent of the income."""
+    one = dict(age=40, marital_history="married")
+    first = one | JOB | dict(employment_income=60000, pre_subsidy_rent=7200)
+    other = one | dict(relation="spouse")
+    other |= dict(employment_income=second) | JOB if second else {}
+    h = whole("MO", RENT | POWER, first, other, married_to=(("a", "b"),))
+    assert hits("mo_couple", h, simulated(h)) == wrong
 
 
 def test_a_loss():

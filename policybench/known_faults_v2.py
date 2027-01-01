@@ -7,16 +7,16 @@ for each before you take it out.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from math import ceil
 
 from .answers_v2 import ANSWERS, values
-from .fact_spec_v2 import person_facts, unit_facts, units
+from .fact_spec_v2 import EARNED, person_facts, unit_facts, units
 from .family_facts_v2 import YOUNGER
 from .health_facts_v2 import disabled, mothers
-from .retirement_facts_v2 import KIND, TAXABLE
-from .spending_facts_v2 import COUNT, PROPERTY, VALUE
+from .retirement_facts_v2 import KIND, OUT, TAXABLE
+from .spending_facts_v2 import BALANCE, COUNT, PROPERTY, VALUE
 
 BUSINESS = (
     "self_employment_income",
@@ -76,7 +76,8 @@ STATE_LINES = {
     # Ohio's lower rate for business income asks who runs or owns 20% of it.
     "rental_income": ("OH",),
     "s_corp_shareholder_medicare_wages": ("OH",),
-    "partnership_self_employment_net_earnings": ("OH",),
+    # So do lines for earned income in the engine, and North Dakota's marriage credit.
+    "partnership_self_employment_net_earnings": ("DE", "ND", "OH", "WV"),
     # NY Tax Law 612(c)(39). Oregon's lower rate asks for the hours of employees.
     "w2_wages_from_qualified_business": ("NY", "OR"),
     # DC child care credits and Louisiana's credit order, R.S. 47:1675(B). New Mexico's
@@ -443,6 +444,269 @@ def _hi_utilities(h, sim):
             )
         ]
         if (kind == "SUA").any() and any(passes):
+            return True
+    return False
+
+
+OWNED = ("partnership_income", "s_corp_income")
+GAINS = "short_term_capital_gains", "long_term_capital_gains", "non_sch_d_capital_gains"
+PARTNERS = "partnership_self_employment_net_earnings"
+# Kinds of income that some list for cash aid lacks, or counts although the state leaves
+# them out, such as bank interest in Florida. A family with cash aid has to hand child
+# support over to the state, and the text doesn't say what became of it.
+CASH_AID_INCOME = (
+    *OWNED,
+    "workers_compensation",
+    "disability_benefits",
+    *OUT,
+    "child_support_received",
+    "alimony_income",
+    "taxable_interest_income",
+    "tax_exempt_interest_income",
+    "qualified_dividend_income",
+    "non_qualified_dividend_income",
+    "rental_income",
+    "miscellaneous_income",
+    *GAINS,
+)
+# Unemployment benefits that come off the grant, and payments for a disability.
+CASH_AID_IN_A_STATE = {
+    "IL": ("social_security_disability", "veterans_benefits"),
+    "RI": ("veterans_benefits",),
+    "TN": ("unemployment_compensation",),
+    "WY": ("veterans_benefits",),
+}
+# These leave out more or less of the wages than the engine: for the first months, for
+# new families, in a new job or in the state's work program. For a new family the
+# engine's rule is no stricter than theirs, so its zero stands, except in Nevada.
+CASH_AID_WAGES = "AL CO KS LA NV VA".split()
+WAGES, *PROFITS = EARNED[:3]
+PENSIONS = (
+    "unemployment_compensation",
+    "social_security_retirement",
+    "social_security_disability",
+    "social_security_survivors",
+    "social_security_dependents",
+    "taxable_private_pension_income",
+    "tax_exempt_private_pension_income",
+    "veterans_benefits",
+    "survivor_benefits",
+    "financial_assistance",
+)
+SAVINGS = "bank_account_assets", "stock_assets", "bond_assets"
+# SSI's list lacks prizes and the profit of partners and shareholders. Child support is
+# the child's income (POMS SI 00830.420), and money from an account that SSI counts as
+# property is none.
+SSI_INCOME = (*OWNED, *OUT, "child_support_received", "miscellaneous_income")
+
+
+def _has(h, *names):
+    return any(row[name] > 0 for row in person_facts(h).values() for name in names)
+
+
+def _cut(person, row, names, half=False):
+    """These incomes of one person cut in half or to a dollar. A dollar stays, because
+    Georgia asks who gets such a benefit."""
+    return {
+        ("person", (person,), name): row[name] / 2 if half else min(row[name], 1)
+        for name in names
+        if row[name] > 0
+    }
+
+
+def _changed(h, sim, facts):
+    facts = {key: replace(h.facts[key], value=value) for key, value in facts.items()}
+    return _simulation(replace(h, facts={**h.facts, **facts}), sim.tax_benefit_system)
+
+
+def _families(h):
+    """The parents and the members of each family with a child under 18 or a pupil of
+    18. Many states pay cash aid to it, and the engine takes the whole home for it."""
+    families = []
+    for child, row in person_facts(h).items():
+        if row["age"] < 18 or (row["age"] == 18 and row["schooling"] != "none"):
+            parents = {parent for parent, other in h.parent_of if other == child}
+            if row.get("relation") == "stepchild":
+                parents.discard(h.people[0])
+            members = parents | {child}
+            for family in [f for f in families if f[0] & parents]:
+                families.remove(family)
+                parents, members = parents | family[0], members | family[1]
+            families.append((parents, members))
+    return families
+
+
+def _cash_aid_income(h, sim):
+    """Whether cash aid rests on an income in doubt. The engine's zero can be wrong too,
+    so a family with little pay is asked for again without that income."""
+    people = person_facts(h)
+    names = *CASH_AID_INCOME, *CASH_AID_IN_A_STATE.get(h.state, ())
+    doubts = {}
+    for person, row in people.items():
+        # Many states take a flat share off a business, 50 percent at most.
+        doubts |= _cut(person, row, PROFITS, half=True)
+        # Some take off child support that somebody pays, such as Ohio.
+        if row["child_support_expense"] > 0:
+            doubts |= _cut(person, row, (WAGES, *PENSIONS), half=True)
+        doubts |= _cut(person, row, names)
+        # Most leave out what a pupil earns, and Maryland what any child does.
+        if row["age"] < 18 or (row["age"] < 20 and row["schooling"] != "none"):
+            doubts |= _cut(person, row, [WAGES])
+        elif h.state == "NV":
+            doubts |= _cut(person, row, (WAGES, *PROFITS))
+    paid = h.state in CASH_AID_WAGES and _has(h, WAGES)
+    families = [(parents, set(people) - members) for parents, members in _families(h)]
+    if not families or not (doubts or paid or any(others for _, others in families)):
+        return False
+    if sim.calculate("tanf", h.year).any():
+        return True
+    # No state takes in a new family with more pay than this, Nevada's limit being 130
+    # percent of the poverty line.
+    limit = 1.3 if h.state == "NV" else 2.5
+    limit *= float(sim.calculate("spm_unit_fpg", h.year).max())
+    # The text doesn't say whose the car and the real estate of a home are.
+    shared = {
+        key: 0
+        for key, fact in h.facts.items()
+        if key[2] in (VALUE, BALANCE, *PROPERTY) and fact.value
+    }
+    for parents, others in families:
+        pay = sum(people[p][n] for p in parents for n in (WAGES, *PROFITS, *OWNED))
+        facts = doubts | (shared if others else {})
+        for person in others:
+            every = WAGES, *PROFITS, *names, *PENSIONS, *SAVINGS
+            facts |= _cut(person, people[person], every)
+        if facts and pay <= limit:
+            if _changed(h, sim, facts).calculate("tanf", h.year).any():
+                return True
+    return False
+
+
+def _ssi_or_like_it(sim, year):
+    groups = sim.calculate("medicaid_category", year).decode_to_str()
+    return bool(sim.calculate("ssi", year).any() or set(groups) & set(WITH_A_LIMIT))
+
+
+def _ssi_income(h, sim):
+    """Medicaid for people who are old, blind or disabled follows SSI."""
+    people = person_facts(h)
+    spouses = dict([*h.married_to, *(pair[::-1] for pair in h.married_to)])
+    facts = {}
+    for person, row in people.items():
+        if not (row["age"] >= 65 or row["is_blind"] or disabled(row)):
+            continue
+        # California and Illinois ask whether a disabled person works.
+        if row[PARTNERS] > 0:
+            return True
+        # What a blind person pays to work comes off (20 CFR 416.1112(c)(8)).
+        if row["is_blind"]:
+            facts |= _cut(person, row, [WAGES], half=True)
+        near = {person}
+        if row["age"] < 18:
+            near |= {parent for parent, child in h.parent_of if child == person}
+        for p in near | {spouses[p] for p in near if p in spouses}:
+            facts |= _cut(p, people[p], SSI_INCOME)
+            # 92.35 percent of a profit counts (POMS SI 00820.210).
+            facts |= _cut(p, people[p], PROFITS, half=True)
+            # So does a parent's income without the child support that comes out of it.
+            if p != person and people[p]["child_support_expense"] > 0:
+                facts |= _cut(p, people[p], (WAGES, *PENSIONS), half=True)
+    if not facts:
+        return False
+    other = _changed(h, sim, facts)
+    return (
+        _ssi_or_like_it(sim, h.year)
+        or _ssi_or_like_it(other, h.year)
+        or _medicaid_changes(h, sim, other)
+    )
+
+
+def _uncounted_income(h, sim):
+    """More of the income that these lists lack could only end a benefit, so a zero is
+    right."""
+    owner = _has(h, *OWNED)
+    fund = _has(h, GAINS[2])
+    # Oregon takes half off a business only if it has costs (OAR 461-145-0930(4)).
+    oregon = h.state == "OR" and _has(h, *PROFITS)
+    if (owner or fund or oregon) and sim.calculate("snap", h.year).any():
+        return True
+    # But SNAP doesn't see what a partner earns (7 CFR 273.7(b)(1)(vii)).
+    if any(
+        row[PARTNERS] > 0 and row["weekly_hours_worked"] * row["weeks_worked"] < 960
+        for row in person_facts(h).values()
+    ):
+        return True
+    # 45 CFR 1305.2 counts business income and pensions, 7 CFR 246.7(d) every profit.
+    # Whoever gets another benefit qualifies without a look at the income.
+    business = owner or _has(h, "sstb_self_employment_income")
+    if business or _has(h, "rental_income", *OUT):
+        other = sim.calculate("is_head_start_categorically_eligible", h.year)
+        for name in ("is_head_start_eligible", "is_early_head_start_eligible"):
+            if (sim.calculate(name, h.year) & ~other).any():
+                return True
+    if business or fund:
+        for month in _months(h):
+            other = sim.calculate("meets_wic_categorical_eligibility", month)
+            if (sim.calculate("is_wic_eligible", month) & ~other).any():
+                return True
+    # Federal aid that pays for tuition doesn't count for WIC (7 CFR 246.7(d)(2)(iv)).
+    grants = {
+        key: 0
+        for key, fact in h.facts.items()
+        if key[2] == "educational_assistance" and fact.value
+    }
+    if grants:
+        other = _changed(h, sim, grants)
+        for month in _months(h):
+            old, new = (s.calculate("is_wic_eligible", month) for s in (sim, other))
+            if (old != new).any():
+                return True
+    if not _has(h, *GAINS):
+        return False
+    meals = "free_school_meals", "reduced_price_school_meals"
+    free = (
+        "meets_school_meal_categorical_eligibility",
+        "state_has_universal_free_school_meals",
+    )
+    return any(sim.calculate(name, h.year).any() for name in meals) and not any(
+        sim.calculate(name, h.year).any() for name in free
+    )
+
+
+def _scholarship(h, sim):
+    # 26 U.S.C. 117: what goes beyond tuition is income.
+    return any(
+        row.get("educational_assistance", 0) > row.get("qualified_tuition_expenses", 0)
+        for row in person_facts(h).values()
+    )
+
+
+def _partners_care(h, sim):
+    # 26 U.S.C. 21(d) limits the costs to what each spouse earns.
+    names = "partnership_self_employment_net_earnings", "pre_subsidy_childcare_expenses"
+    rows = person_facts(h).values()
+    return all(any(row[name] > 0 for row in rows) for name in names)
+
+
+def _large_mortgage(h, sim):
+    # Publication 936 rounds the share of the interest that counts to three places.
+    name = "non_deductible_mortgage_interest_tax_unit"
+    return bool((sim.calculate(name, h.year) > 0).any())
+
+
+def _mo_couple(h, sim):
+    # MO-1040 line 7 rounds each spouse's share of the income to a whole percent, and
+    # RSMo 143.031 doesn't.
+    import numpy as np
+
+    own = np.asarray(sim.calculate("mo_taxable_income", h.year), dtype=float)
+    p = sim.tax_benefit_system.parameters(f"{h.year}-01-01").gov.states.mo.tax.income
+    for couple in h.married_to:
+        pair = own[[h.people.index(person) for person in couple]]
+        if not pair.all():
+            continue
+        rounded = np.round(pair / pair.sum() * 100) / 100 * pair.sum()
+        if abs(p.rates.calc(rounded).sum() - p.rates.calc(pair).sum()) > 0.5:
             return True
     return False
 
@@ -1594,6 +1858,48 @@ FAULTS = (
         _recipient,
     ),
     Fault(
+        "cash_aid_income",
+        (),
+        "Cash aid lacks an income of this home, or counts one that the state doesn't.",
+        "parameters/gov/hhs/tanf/cash/income/sources/unearned.yaml",
+        _cash_aid_income,
+    ),
+    Fault(
+        "ssi_income",
+        (),
+        "SSI lacks an income of this home, or counts one that it leaves out.",
+        "parameters/gov/ssa/ssi/income/sources/unearned.yaml",
+        _ssi_income,
+    ),
+    Fault(
+        "uncounted_income",
+        (),
+        "The benefit's list of income leaves out a kind that this home has.",
+        "parameters/gov/usda/wic/income/sources.yaml",
+        _uncounted_income,
+    ),
+    Fault(
+        "taxable_scholarship",
+        (),
+        "A scholarship beyond tuition is income, and the engine has no place for it.",
+        "parameters/gov/irs/gross_income/sources.yaml",
+        _scholarship,
+    ),
+    Fault(
+        "partners_care_credit",
+        (),
+        "The credit for care doesn't see that a partner works.",
+        "variables/gov/irs/income/adjusted_earnings.py",
+        _partners_care,
+    ),
+    Fault(
+        "large_mortgage",
+        (),
+        "The worksheet rounds the share of the interest that counts.",
+        "variables/household/expense/tax_unit/mortgage_interest_structure.py",
+        _large_mortgage,
+    ),
+    Fault(
         "snap_uneven_cash_aid",
         (),
         "SNAP takes a twelfth of the year's cash aid and not each month's.",
@@ -1749,6 +2055,7 @@ FAULTS = (
     _state_fault("MT", _mt_elderly_credit, "The credit asks for more facts."),
     _state_fault("MO", _mo_investment_tax, "A federal tax comes off that shouldn't."),
     _state_fault("MO", _mo_city_tax, "The city taxes less than the whole pay."),
+    _state_fault("MO", _mo_couple, "The form rounds each spouse's share of income."),
     _state_fault("MO", _mo_property_credit, "The credit comes from a printed table."),
     _state_fault("OK", _ok_claims, "Claims ask for more about income or disability."),
     _state_fault(
