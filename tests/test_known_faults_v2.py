@@ -307,7 +307,8 @@ def test_a_plan_for_two_returns(monkeypatch):
     monkeypatch.setitem(PLACES, "NJ", ("34013", "51000", "07102"))
     job = dict(coverage="job", employer_sponsored_insurance_premiums=6000)
     job |= dict(pre_tax_health_insurance_premiums=9000)
-    checked(whole("NJ", RENT | POWER, mother | job, son, **parents), "shared_plan")
+    faults = "shared_plan", "shared_rent"
+    checked(whole("NJ", RENT | POWER, mother | job, son, **parents), *faults)
     checked(whole("TX", RENT | POWER, mother | job, son, **parents))
 
 
@@ -845,9 +846,11 @@ def test_which_disability(state_places, state):
     assert _disability_kind(helped, None)
     blind = _disability_kind(renter(state, 0, is_blind=True), None)
     assert blind == (state in ("HI", "MI"))
-    # Arkansas's credit for a dependent asks for a developmental one too.
+    # Arkansas's credit for a dependent asks for a developmental one too, and
+    # Maryland's credit for a child goes by the law on schools.
     child = PUPIL | dict.fromkeys(flags, True)
-    assert _disability_kind(renter(state, 0, child), None) == (state in ("AR", "ID"))
+    left_out = _disability_kind(renter(state, 0, child), None)
+    assert left_out == (state in ("AR", "ID", "MD"))
 
 
 def test_states_of_the_rules():
@@ -2447,35 +2450,62 @@ def test_a_disabled_widow():
 @pytest.mark.parametrize(
     "amounts, wrong",
     [
-        (dict(state_withheld_income_tax=1000), True),
-        (dict(state_withheld_income_tax=1700), False),
+        (dict(state_withheld_income_tax=999), True),
+        (dict(state_withheld_income_tax=1000), None),
         (dict(tax_unit_itemizes=False), False),
         (dict(state_income_tax_before_refundable_credits=0), False),
         (dict(state_and_local_sales_tax=0), False),
-        (dict(state_withheld_income_tax=31400, real_estate_taxes=9000), False),
-        (dict(state_withheld_income_tax=31500, real_estate_taxes=9000), True),
     ],
 )
-def test_sales_tax_choice(amounts, wrong):
+def test_sales_tax_choice(monkeypatch, amounts, wrong):
     usual = dict(tax_unit_itemizes=True, state_and_local_sales_tax=1000)
-    usual |= dict(salt_cap=40400)
-    usual |= dict(state_income_tax_before_refundable_credits=900)
+    usual |= dict(state_income_tax_before_refundable_credits=900, income_tax=5000)
     sim = Amounts(usual | amounts)
-    assert hit("sales_tax_choice", renter("NE", 60000), sim) == wrong
+    if wrong is not None:
+        assert hit("sales_tax_choice", renter("NE", 60000), sim) == wrong
+        return
+    # The engine says what the other choice costs or saves.
+    monkeypatch.setitem(PLACES, "MD", ("24510", "04000", "21201"))
+    sim.tax_benefit_system = None
+    for state, other, wrong in (
+        ("NE", 4999, True),
+        ("NE", 5000, False),
+        ("MD", 5139, True),
+        ("MD", 5140, False),
+    ):
+        seen = taxes(monkeypatch, other)
+        assert hit("sales_tax_choice", renter(state, 60000), sim) == wrong
+        assert seen == [("tax_unit_itemizes", True), ("state_withheld_income_tax", 0)]
 
 
-@pytest.mark.parametrize("federal, state, wrong", [(900, 50, True), (950, 50, False)])
-def test_deductions_choice(monkeypatch, federal, state, wrong):
+def taxes(monkeypatch, *totals):
+    """Simulations that `_simulation` gives one after the other, and what goes in."""
+    seen = []
+
+    def simulation(*_):
+        sim = Amounts(dict(income_tax=left.pop(0)))
+        sim.set_input = lambda name, _, value: seen.append((name, *value.tolist()))
+        return sim
+
+    left = list(totals)
+    monkeypatch.setattr(known_faults_v2, "_simulation", simulation)
+    return seen
+
+
+@pytest.mark.parametrize(
+    "other, with_sales_tax, wrong",
+    [(999, 1100, True), (1000, 1000, False), (1100, 999, True)],
+)
+def test_deductions_choice(monkeypatch, other, with_sales_tax, wrong):
     usual = dict(itemized_taxable_income_deductions=9000, tax_unit_itemizes=False)
     usual |= dict(tax_liability_if_itemizing=940, tax_liability_if_not_itemizing=900)
     usual |= dict(state_income_tax_before_refundable_credits=100)
     now = Amounts(usual | dict(income_tax=900, state_income_tax=100))
-    then, chosen = Amounts(dict(income_tax=federal, state_income_tax=state)), []
-    then.set_input = lambda name, _, value: chosen.append((name, value.tolist()))
-    monkeypatch.setattr(known_faults_v2, "_simulation", lambda *_: then)
     now.tax_benefit_system = None
+    seen = taxes(monkeypatch, other, with_sales_tax)
     assert hit("deductions_choice", renter("NE", 60000), now) == wrong
-    assert chosen == [("tax_unit_itemizes", [True])]
+    itemizes = ("tax_unit_itemizes", True)
+    assert seen == [itemizes, itemizes, ("state_withheld_income_tax", 0)]
     # Nothing to win: no state tax, no deductions or too much federal tax.
     for change in (
         dict(state_income_tax_before_refundable_credits=0),
@@ -2484,19 +2514,19 @@ def test_deductions_choice(monkeypatch, federal, state, wrong):
     ):
         sim = Amounts(usual | change)
         assert not hit("deductions_choice", renter("NE", 60000), sim)
-    assert len(chosen) == 1
+    assert len(seen) == 3
 
 
-@pytest.mark.parametrize("more, wrong", [(139, True), (141, False)])
-def test_deductions_with_sales_tax(monkeypatch, more, wrong):
-    """The state's tax after itemizing may lack up to 14 percent of the sales tax."""
-    usual = dict(itemized_taxable_income_deductions=9000, tax_unit_itemizes=False)
-    usual |= dict(state_income_tax_before_refundable_credits=900)
-    usual |= dict(state_and_local_sales_tax=1000, income_tax=900)
-    now, then = Amounts(usual), Amounts(dict(income_tax=900 + more))
-    now.tax_benefit_system, then.set_input = None, lambda *_: None
-    monkeypatch.setattr(known_faults_v2, "_simulation", lambda *_: then)
+@pytest.mark.parametrize("other, wrong", [(999, True), (1000, False)])
+def test_deductions_of_whoever_itemizes(monkeypatch, other, wrong):
+    usual = dict(itemized_taxable_income_deductions=9000, tax_unit_itemizes=True)
+    usual |= dict(tax_liability_if_itemizing=900, tax_liability_if_not_itemizing=940)
+    usual |= dict(state_income_tax_before_refundable_credits=100)
+    now = Amounts(usual | dict(income_tax=900, state_income_tax=100))
+    now.tax_benefit_system = None
+    seen = taxes(monkeypatch, other)
     assert hit("deductions_choice", renter("NE", 60000), now) == wrong
+    assert seen == [("tax_unit_itemizes", False)]
 
 
 def test_more_states_with_limits(state_places, more_places):

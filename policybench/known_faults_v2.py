@@ -829,6 +829,30 @@ def _moves(h, sim, taxes):
     return _dollars_change(h, sim, other)
 
 
+def _all_tax(sim, year):
+    # `local_income_tax` lacks the counties of Maryland.
+    names = (
+        "income_tax",
+        "state_income_tax",
+        "local_income_tax_before_refundable_credits",
+    )
+    return sum(sim.calculate(name, year) for name in names)
+
+
+def _with_sales_tax(h, sim, itemizes):
+    """All tax of whoever itemizes with sales tax. Without tax withheld the engine
+    deducts sales tax, and the state has nothing to add back."""
+    other = _simulation(h, sim.tax_benefit_system)
+    other.set_input("tax_unit_itemizes", h.year, itemizes)
+    none = 0 * sim.calculate("state_withheld_income_tax", h.year)
+    other.set_input("state_withheld_income_tax", h.year, none)
+    tax = _all_tax(other, h.year)
+    if h.state in ("DC", "MD"):
+        # There the engine drops the sales tax. No rate is above 14 percent.
+        tax = tax - 0.14 * sim.calculate("state_and_local_sales_tax", h.year)
+    return tax
+
+
 def _deductions(h, sim):
     """Whether the other choice between the standard and the itemized deductions leaves
     a lower tax, federal and state together. Many states tie theirs to the federal one,
@@ -842,43 +866,39 @@ def _deductions(h, sim):
     # adds what workers pay into Social Security and Medicare to the deductions.
     wages = sim.calculate("adjusted_gross_income", h.year)
     most = np.where(choice, owes, np.minimum(owes, 0.14 * (itemized + 0.08 * wages)))
-    # The state's tax can lack a deduction for sales tax, or the cost of choosing it.
-    sales = sim.calculate("state_and_local_sales_tax", h.year)
-    withheld = sim.calculate("state_withheld_income_tax", h.year)
-    doubt = np.where(~choice & (0.6 * withheld < sales), 0.14 * sales, 0)
     with_it = sim.calculate("tax_liability_if_itemizing", h.year)
     without = sim.calculate("tax_liability_if_not_itemizing", h.year)
     if not ((itemized > 0) & (most > abs(with_it - without))).any():
         return False
     other = _simulation(h, sim.tax_benefit_system)
     other.set_input("tax_unit_itemizes", h.year, ~choice)
-    now, then = (
-        sum(
-            s.calculate(tax, h.year)
-            for tax in ("income_tax", "state_income_tax", "local_income_tax")
+    now, then = _all_tax(sim, h.year), _all_tax(other, h.year)
+    if not choice.all():
+        # Itemizing with sales tax can be cheaper than with income tax.
+        then = np.where(
+            choice, then, np.minimum(then, _with_sales_tax(h, sim, ~choice))
         )
-        for s in (sim, other)
-    )
-    return bool((then < now - 0.5 + doubt).any())
+    return bool((then < now - 0.5).any())
 
 
 def _sales_tax(h, sim):
     """Whether a home that itemizes may deduct sales tax. Most states take off income
     tax only, and the engine takes what was withheld or chooses by the federal tax."""
-    sales, withheld, owes, cap = (
+    sales, withheld, owes = (
         sim.calculate(name, h.year)
         for name in (
             "state_and_local_sales_tax",
             "state_withheld_income_tax",
             "state_income_tax_before_refundable_credits",
-            "salt_cap",
         )
     )
-    home = sim.calculate("real_estate_taxes", h.year, map_to="tax_unit")
-    itemizes = sim.calculate("tax_unit_itemizes", h.year)
-    # At the federal limit the choice costs little or nothing.
-    unsure = (0.6 * withheld < sales) | (withheld + home > cap)
-    return bool((itemizes & unsure & (sales > 0) & (owes > 0)).any())
+    some = sim.calculate("tax_unit_itemizes", h.year) & (sales > 0) & (owes > 0)
+    if (some & (withheld < sales)).any():
+        return True
+    if not some.any():
+        return False
+    then = _with_sales_tax(h, sim, sim.calculate("tax_unit_itemizes", h.year))
+    return bool((some & (then < _all_tax(sim, h.year) - 0.5)).any())
 
 
 def _claims(h):

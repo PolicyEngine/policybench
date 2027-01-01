@@ -1198,7 +1198,7 @@ HOMES = {
     ),
     "lunch and breakfast in Utah": (
         "meals_through_medicaid",
-        {"reduced_price_school_meals": 0},
+        {"reduced_price_school_meals": 316.80},
         "UT",
         HOME,
         [
@@ -1210,7 +1210,7 @@ HOMES = {
     ),
     "MO above the limit for taxes": (
         "sales_tax_choice",
-        {TAX: 0},
+        {TAX: 25966.39},
         "MO",
         withheld(26000, OWN),
         [
@@ -1277,7 +1277,7 @@ HOMES = {
     ),
     "MD child with a disability": (
         "disability_kind",
-        {REFUND: 500},
+        {REFUND: 2492.15},
         "MD",
         HOME,
         [adult() | pay(15000), CHILD | CANT_WORK],
@@ -1285,7 +1285,7 @@ HOMES = {
     ),
     "MD grown son at home": (
         "somebodys_child",
-        {REFUND: 599},
+        {REFUND: 664},
         "MD",
         HOME,
         [adult(45) | pay(50000), dict(age=18, relation="child") | little(9000, 15, 52)],
@@ -1308,7 +1308,7 @@ HOMES = {
     ),
     "AR unrelated": (
         "claimed_relatives",
-        {TAX: 960},
+        {TAX: 949},
         "AR",
         HOME,
         [adult() | pay(39990), dict(age=30, relation="unrelated")],
@@ -1353,8 +1353,8 @@ HOMES = {
         HOME,
         [adult(45, 24000) | pay(60000), dict(age=40, relation="sibling") | pay(40000)],
     ),
-    "ME mother with a son": ("shared_rent", {REFUND: 0}, "ME", HOME, *AT_HIS_MOTHERS),
-    "HI mother with a son": ("shared_rent", {REFUND: 0}, "HI", HOME, *AT_HIS_MOTHERS),
+    "ME mother with a son": ("shared_rent", {REFUND: 155}, "ME", HOME, *AT_HIS_MOTHERS),
+    "HI mother with a son": ("shared_rent", {REFUND: 220}, "HI", HOME, *AT_HIS_MOTHERS),
     # Texas pays the reduced price itself, and Kansas doesn't.
     "pupils and child support": (
         "meals_through_medicaid",
