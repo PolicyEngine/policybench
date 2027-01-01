@@ -70,16 +70,30 @@ def worker(state, **shared):
     )
 
 
-def family(state, **shared):
+def family(state, savings=300, **shared):
     """A mother without pay, so that cash aid is near."""
     return whole(
         state,
         RENT | POWER | shared,
-        dict(age=30, is_female=True, pre_subsidy_rent=7200, bank_account_assets=300),
+        dict(
+            age=30, is_female=True, pre_subsidy_rent=7200, bank_account_assets=savings
+        ),
         dict(age=4, relation="child"),
         dict(age=8, relation="child", schooling=SCHOOL),
         parent_of=(("a", "b"), ("a", "c")),
         dependent_of=(("b", "a"), ("c", "a")),
+    )
+
+
+def one_child(state):
+    """A mother without pay and her only child."""
+    return whole(
+        state,
+        RENT | POWER,
+        dict(age=34, is_female=True, pre_subsidy_rent=6000, bank_account_assets=200),
+        dict(age=8, relation="child", schooling=SCHOOL),
+        parent_of=(("a", "b"),),
+        dependent_of=(("b", "a"),),
     )
 
 
@@ -161,6 +175,7 @@ OK_EITC = "ok_gross_income_federal_eitc_received", "ok_gross_income_state_eitc_r
         ),
         (worker, "MT", DATES, CITIZENS),
         (worker, "RI", ("ri_pregnancy_end_date",), UNWRITTEN),
+        (one_child, "RI", ("ri_works_is_case_head",), UNWRITTEN),
         (saver, "VA", ("state_or_federal_salary",), UNWRITTEN),
         (saver, "VT", ("csrs_retirement_pay",), UNWRITTEN),
         (family, "IA", ("ia_fip_reported_caretaker_role",), HOME),
@@ -261,6 +276,8 @@ def test_the_year_before_only_beside_the_year(monkeypatch):
         # Nor which part of other land the state wouldn't count.
         (family, "WV", {LAND: 60000}, "wv_works_countable_real_estate_equity"),
         (family, "WY", {LAND: 60000}, "wy_power_nonexempt_parcel_equities"),
+        # Nor how much of the accounts is pay from the same month.
+        (family, "WY", dict(savings=5100), "wy_power_reported_cash_assets"),
     ],
 )
 def test_what_the_question_leaves_open(make, state, shared, name):

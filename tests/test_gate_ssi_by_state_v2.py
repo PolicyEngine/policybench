@@ -19,6 +19,7 @@ from tests.test_gate_by_state_v2 import (
     without,
 )
 
+APPROVED = "Nobody is approved for care or other services for which a state adds more."
 CARE = {
     "AK": "ak_resides_in_assisted_living_home ak_ssp_excluded_institutional_setting",
     "AL": "al_ssp_care_setting al_ssp_living_arrangement",
@@ -67,7 +68,8 @@ def disabled(state):
 @pytest.mark.parametrize("state", CARE)
 def test_who_gets_ssi_at_home(monkeypatch, state):
     h, names = disabled(state), CARE[state].split()
-    assert HOME in question_v2.text(h, named(h))
+    text = question_v2.text(h, named(h))
+    assert HOME in text and APPROVED in text
     assert found(h) == set()
     without(monkeypatch, *names)
     assert found(h) == set(names)
@@ -97,10 +99,32 @@ def test_who_needs_help_or_shares_a_home(state, name):
     assert gate_v2.covered(other, name) == (name not in gate_v2.ALONE)
 
 
-@pytest.mark.parametrize("state, name", [("MO", "mo_ssp_living_arrangement")])
-def test_aid_to_the_blind(state, name):
-    assert gate_v2.covered(people(state, dict(is_blind=False)), name)
-    assert not gate_v2.covered(people(state, dict(is_blind=True)), name)
+def test_aid_to_the_blind():
+    name = "mo_ssp_living_arrangement"
+    assert gate_v2.covered(people("MO", dict(is_blind=False)), name)
+    assert not gate_v2.covered(people("MO", dict(is_blind=True)), name)
+
+
+@pytest.mark.parametrize(
+    "state, name, parent, relation, settled",
+    [
+        ("IA", "ia_fip_reported_caretaker_role", 40, "child", True),
+        ("IA", "ia_fip_reported_caretaker_role", 40, "stepchild", False),
+        ("RI", "ri_works_is_case_head", 40, "child", True),
+        ("RI", "ri_works_is_case_head", 18, "child", False),
+    ],
+)
+def test_who_cares_for_a_child(state, name, parent, relation, settled):
+    """The engine takes a stepparent for a parent, and can't tell who heads a case."""
+    facts = {
+        ("person", ("a",), "age"): Fact(parent, "assumed"),
+        ("person", ("b",), "age"): Fact(41, "assumed"),
+        ("person", ("c",), "age"): Fact(1, "assumed"),
+        ("person", ("c",), "relation"): Fact(relation, "assumed"),
+    }
+    both = ("a", "c"), ("b", "c")
+    h = Household("x", state, 2026, ("a", "b", "c"), facts, parent_of=both)
+    assert gate_v2.covered(h, name) == settled
 
 
 @pytest.mark.parametrize(

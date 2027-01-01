@@ -88,8 +88,7 @@ COVERED = {
         "The text gives what was paid in, and the engine then takes that.",
     ),
     "state_or_federal_salary": (
-        "Every employer is private, or for a teacher a public school, and in Virginia "
-        "a county or a city runs those (Va. Code 22.1-28)."
+        "Every employer is a private company, or for a teacher a local public school."
     ),
     "eitc_passive_income_also_in_earned_income": (
         "Who has earnings from a partnership works there (works_in_the_business)."
@@ -109,8 +108,16 @@ COVERED = {
         "The text says that nobody got a benefit that it doesn't list, so none of this "
         "payment is in the federal income."
     ),
-    "wy_power_reported_cash_assets": (
-        "What people have in accounts is the same all year (bank_account_assets)."
+    **dict.fromkeys(
+        (
+            "al_ssp_care_setting",
+            "al_ssp_living_arrangement",
+            "ky_ssp_category",
+            "nc_sa_care_setting",
+            "or_ssp_category",
+            "wi_ssi_e_certified",
+        ),
+        "Nobody is approved for care or services for which the state adds more to SSI.",
     ),
     "ct_amt": (
         "Only for those who owe the federal alternative minimum tax (C.G.S. 12-700a), "
@@ -346,24 +353,18 @@ REPORTED = (
     "wy_power_countable_real_estate_equity",
     "wy_power_nonexempt_parcel_equities",
 )
-# These states add more to SSI for care at home, or for whoever gives it. Who needs help
-# every day could have a claim to it.
+# These go by how ill somebody is, or by who gives care at home. Who needs help every
+# day could have a claim to more.
 HELP = "is_incapable_of_self_care"
 IMPAIRED = (
     *("is_blind", "is_disabled", HELP, "is_permanently_and_totally_disabled"),
     "meets_ssi_disability_criteria",
 )
 HELPED = (
-    "al_ssp_care_setting",
-    "al_ssp_living_arrangement",
     "ia_ssa_category",
     "il_aabd_is_bedfast",
-    "ky_ssp_category",
-    "nc_sa_care_setting",
     "nh_ssp_has_essential_person",
-    "or_ssp_category",
     "vt_aabd_ep_level",
-    "wi_ssi_e_certified",
 )
 # What these add goes by who else lives in the home and who pays for what. The text
 # settles it for somebody who lives alone.
@@ -374,6 +375,7 @@ ALONE = {
     "nh_ssp_has_essential_person",
     "vt_aabd_ep_level",
 }
+ACCOUNTS = ("bank_account_assets", "bond_assets", "stock_assets")
 # The record gives these for the year, and for some homes the engine asks for the year
 # before too. The text says that nobody got cash aid then, and that nothing from an
 # earlier year changes the taxes. Hawaii would look there for weeks of work that count
@@ -391,7 +393,8 @@ UNLESS = {
     **dict.fromkeys(REPORTED, (tuple(PROPERTY), "")),
     **dict.fromkeys(HELPED, ((HELP,), "")),
     # A dollar a month for whoever has Medicare and full Medicaid and still has too much
-    # for the state's help with Medicare's premium: only disabled people who work.
+    # for the state's help with Medicare's premium. Without care that Medicaid approves,
+    # only disabled people who work can have all of it.
     "ia_ssa_smme_coverage_eligible": (EARNED, ""),
     # Aid to the Blind goes to people in their own homes.
     "mo_ssp_living_arrangement": (("is_blind",), ""),
@@ -447,7 +450,7 @@ UNTRIED = {
 SNAPSHOT = "medicaid_ltss_couple_countable_resources_at_first_institutionalization"
 LATE = {
     "ia_ssa_dependent_countable_income": (
-        "Only read for a certified dependent, which a trial of ia_ssa_category shows."
+        "Counts only for a certified dependent, which a trial of ia_ssa_category shows."
     ),
     "has_long_distance_medical_travel_for_medicaid_ce": (
         "No grant of a medical travel hardship exception is described."
@@ -823,13 +826,31 @@ def covered(h, name) -> bool:
             for (_, who, key), fact in h.facts.items()
             if key == "age" and fact.value < 19
         }
-        # Whom the text calls a stepchild is that of the first person.
+        # Whom the text calls a stepchild is that of the first person. Iowa's engine
+        # takes that one for a parent.
         step = {
             (h.people[0], who[0])
             for (_, who, key), fact in h.facts.items()
             if key == "relation" and fact.value == "stepchild"
         }
+        if step and h.state == "IA":
+            return False
         return minors <= {child for _, child in set(h.parent_of) - step}
+    if name == "ri_works_is_case_head":
+        # Asks only for parents who are minors themselves. Nobody is pregnant.
+        parents = {parent for parent, _ in h.parent_of}
+        return all(
+            fact.value >= 20
+            for (_, who, key), fact in h.facts.items()
+            if key == "age" and who[0] in parents
+        )
+    if name == "wy_power_reported_cash_assets":
+        # Less can count than the accounts hold, such as pay from the same month. That
+        # matters only for somebody who has more than the limit.
+        limit = system.parameters(f"{h.year}-01-01").gov.states.wy.dfs.power.resources
+        return limit.limit >= sum(
+            fact.value for (_, _, key), fact in h.facts.items() if key in ACCOUNTS
+        )
     if (name, h.state) == ("spm_unit_pre_subsidy_childcare_expenses", "TX"):
         return True  # Counts only beyond what the text gives for each child.
     if name in YEAR_BEFORE:
