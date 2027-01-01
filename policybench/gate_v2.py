@@ -46,6 +46,9 @@ AT_HOME = "Everybody lives in the home all year, and no home is a facility."
 RECIPIENT = (
     "known_faults_v2 leaves out homes where a recipient of cash aid has other rules."
 )
+CARE_IS_PAID = (
+    "The text says what each child's care cost, and that nobody helps to pay for it."
+)
 YEARLY = "Without an entry for a month the engine takes the fact for the year."
 COVERED = {
     "aca_take_up_draw": "Engine sampling instead of takes_up_aca_if_eligible.",
@@ -82,12 +85,32 @@ COVERED = {
         (
             "fl_tca_has_verified_pregnancy_work_restriction",
             "is_deaf",
+            "is_deceased",
             "is_migratory_child",
             "is_runaway_child",
+            "oh_has_taken_oh_lump_sum_credits",
             # For a child who left a hospital or a home with less SSI.
             "ssi_resource_deeming_waiver",
         ),
         STATUS,
+    ),
+    **dict.fromkeys(
+        ("separate_filer_itemizes", "separate_filer_spouse_exemption_eligible"),
+        "Spouses file together, and nobody has one outside the home.",
+    ),
+    # These only set what a state pays for a child's care, or a fee that it allows.
+    **dict.fromkeys(
+        (
+            "childcare_attending_days_per_month",
+            "childcare_days_per_week",
+            "childcare_hours_per_day",
+            "co_ccap_aggregate_childcare_for_eligible_children",
+            "co_ccap_child_has_authorized_care",
+            "co_quality_rating_of_child_care_facility",
+            "tx_ccs_care_schedule",
+            "tx_ccs_provider_full_day_charge",
+        ),
+        CARE_IS_PAID,
     ),
     "ssi_receives_public_income_maintenance": (
         "The answers say who gets cash aid or SNAP, and known_faults_v2 leaves out "
@@ -127,6 +150,7 @@ COVERED = {
             "sd_ssp_care_partial_month_days",
             "sd_ssp_care_single_entry",
             "va_ag_allowable_income_exclusions",
+            "va_ag_certified",
             "va_ag_facility_rate",
             "va_ag_is_joint_initial_month",
             "va_ag_partial_month_days",
@@ -151,6 +175,7 @@ COVERED = {
     ),
     **dict.fromkeys(
         (
+            "after_school_expenses",
             "al_other_federal_payment_credits",
             "az_charitable_credit_contributions_paid_after_year_end",
             "az_families_tax_rebate_subtraction_reported",
@@ -168,6 +193,7 @@ COVERED = {
             "military_basic_pay",
             "mn_personal_property_taxes",
             "non_public_school_tuition",
+            "ny_safety_net_assistance_received",
             "oh_owf_verified_private_adult_care",
             "savers_credit_relevant_able_distributions",
             "ssi_resource_deeming_excluded_military_resources",
@@ -666,6 +692,8 @@ def covered(h, name) -> bool:
             if key == "age" and fact.value < 19
         }
         return minors <= {child for _, child in h.parent_of}
+    if (name, h.state) == ("spm_unit_pre_subsidy_childcare_expenses", "TX"):
+        return True  # Counts only beyond what the text gives for each child.
     if name in UNLESS:
         facts, start = UNLESS[name]
         return not any(
@@ -679,12 +707,6 @@ def unsaid(h, names):
     """The moves by inputs that the text leaves open. A home with any can't be used."""
     found, untried = moves(h, names)
     for name in untried:
-        if name in UNTRIED or name in LATE:
-            continue
-        # Texas pays no more than the care costs.
-        schedules = ("childcare_attending_days_per_month", "tx_ccs_care_schedule")
-        care = any(f.value for (_, _, key), f in h.facts.items() if key == CARE)
-        if h.state == "TX" and not care and name in schedules:
-            continue
-        found.append(Move(Trial(name, "", None), {}))
+        if name not in UNTRIED and name not in LATE:
+            found.append(Move(Trial(name, "", None), {}))
     return [m for m in found if not covered(h, m.trial.name)]

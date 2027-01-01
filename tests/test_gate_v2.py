@@ -195,7 +195,7 @@ def test_the_age_at_which_school_is_required(monkeypatch):
         ("OH", "oh_educator_expense_deduction_person", "educator_expense", 9),
         ("OH", "oh_educator_expense_deduction_person", TOOLS, 9),
         ("VA", "va_educator_expenses", TOOLS, 9),
-        ("TX", "spm_unit_pre_subsidy_childcare_expenses", CARE, 9),
+        ("OH", "spm_unit_pre_subsidy_childcare_expenses", CARE, 9),
         ("ND", "nd_tanf_work_child_care_expenses", CARE, 9),
         ("ND", "nd_tanf_reported_real_estate_equity", LAND, 9),
         ("NM", "nm_works_countable_non_liquid_resources", RENTED, 9),
@@ -240,6 +240,20 @@ def test_a_formula_that_gives_nothing():
         "ri_works_verified_dependent_care_expenses",
         "vt_renter_credit_months_rented",
     }
+
+
+@pytest.mark.parametrize(
+    "state, place",
+    [
+        ("CO", ("08069", "27425", "80521")),
+        ("NY", ("36055", "63000", "14604")),
+        ("TX", PLACES["TX"]),
+    ],
+)
+def test_nothing_unsaid_about_child_care(monkeypatch, state, place):
+    """Nobody helps to pay for it, and what a state would ask for doesn't matter."""
+    h = poor_family(monkeypatch, state, place, 16000, 3600)
+    assert findings(h) == {}
 
 
 def test_ohio_counts_what_care_costs(monkeypatch):
@@ -314,6 +328,7 @@ def test_a_carpenter():
         ("CO", "co_other_additions", True),
         ("CO", "or_other_additions", True),
         ("CO", "gambling_winnings", False),
+        ("TX", "spm_unit_pre_subsidy_childcare_expenses", True),
     ],
 )
 def test_covered(state, name, expected):

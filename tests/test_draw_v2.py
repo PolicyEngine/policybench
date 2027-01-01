@@ -8,6 +8,7 @@ import sys
 from collections import Counter
 from datetime import date
 from decimal import Decimal
+from itertools import combinations
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -577,6 +578,64 @@ def test_one_state_and_joint_floors():
     for seed in range(20):
         result = choose(pool, dict.fromkeys("abcd", 1), 2, 1, random.Random(seed))
         assert set(result) == {2, 3}
+
+
+def test_small_pools_against_every_choice():
+    """The search finds a set exactly where there is one."""
+    found = Counter()
+    for seed in range(300):
+        rng = random.Random(seed)
+        n, size, states = rng.randint(4, 9), rng.randint(1, 4), rng.randint(0, 2)
+        pool = {
+            i: {"state": rng.choice("ABC")} | {q: rng.random() < 0.4 for q in "xyz"}
+            for i in range(n)
+        }
+        floors = {q: rng.randint(0, 2) for q in "xyz"}
+        extra = {i for i in pool if rng.random() < 0.3}
+        fits = [
+            set(some)
+            for some in combinations(pool, size)
+            if all(sum(pool[i][q] for i in some) >= k for q, k in floors.items())
+            and len({pool[i]["state"] for i in some}) >= states
+        ]
+        try:
+            assert set(choose(pool, floors, size, states, rng, extra)) in fits
+        except ValueError:
+            assert not fits
+        found[bool(fits)] += 1
+    assert min(found.values()) > 50
+
+
+def test_a_small_set_with_real_floors():
+    """One pass isn't enough for most of these sets of 60 homes."""
+    real = load_assumptions()
+    floors = script.scaled(real["floors"], 60)
+    # About the shares among the answered homes of a trial with the ones that the draw
+    # aims at, in percent.
+    often = {
+        "payroll_tax": 74,
+        "federal_income_tax": 70,
+        "state_income_tax": 47,
+        "medicare": 26,
+        "medicaid": 13,
+        "snap": 13,
+        "federal_refundable_credits": 12,
+        "self_employment_tax": 12,
+        "free_school_meals": 8,
+        "premium_tax_credit": 7,
+        "state_refundable_credits": 7,
+    }
+    for seed in range(8):
+        rng = random.Random(seed)
+        pool = {
+            i: {"state": rng.randrange(50)}
+            | {q: rng.randrange(100) < often.get(q, 5) for q in floors}
+            for i in range(700)
+        }
+        picked = choose(pool, floors, 60, real["states"], rng)
+        assert len(set(picked)) == 60
+        assert len({pool[i]["state"] for i in picked}) >= real["states"]
+        assert all(sum(pool[i][q] for i in picked) >= n for q, n in floors.items())
 
 
 def test_floors_that_cant_be_met_together(monkeypatch):
