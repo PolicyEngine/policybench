@@ -259,6 +259,9 @@ UNLESS = {
         ("charitable_cash_donations",),
         "",
     ),
+    # The text calls a stepchild that, and everybody else's parents are their own.
+    "mo_tanf_parent_1_is_biological_or_adoptive": (("relation",), "stepchild"),
+    "mo_tanf_parent_2_is_biological_or_adoptive": (("relation",), "stepchild"),
     "net_premium_tax_credit": (("coverage",), "marketplace"),
     # Renting out property of one's own is no business there (Adm. Code 11-502(d)).
     "nyc_unincorporated_business_credit": (BUSINESS, ""),

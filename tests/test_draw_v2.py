@@ -266,6 +266,7 @@ def test_reasons():
         "changes",
         "known fault",
         "open amount",
+        "unsaid input",
         "same survey home",
         "duplicate text",
         "engine error",
@@ -454,6 +455,7 @@ def test_store(tmp_path, monkeypatch, capsys):
         return dict.fromkeys(script.asked(h, first), 1)
 
     monkeypatch.setattr(script, "key", answers)
+    monkeypatch.setattr(script, "unsaid", lambda h, first: [])
     script.main(args)
     captured = capsys.readouterr()
     assert not captured.err

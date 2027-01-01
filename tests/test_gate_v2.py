@@ -188,6 +188,7 @@ def test_the_age_at_which_school_is_required(monkeypatch):
     "state, name, fact, value",
     [
         ("AL", "net_premium_tax_credit", "coverage", "marketplace"),
+        ("MO", "mo_tanf_parent_1_is_biological_or_adoptive", "relation", "stepchild"),
         ("MS", FOSTER_CARE, "charitable_cash_donations", 9),
         ("NY", "nyc_unincorporated_business_credit", "partnership_income", 9),
         ("OH", "cost_of_attending_college", "schooling", "college full time"),
