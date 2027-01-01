@@ -2436,6 +2436,13 @@ def _pa_care(h, sim):
     return bool((low & high & (sim.calculate("pa_cdcc", h.year) > 0)).any())
 
 
+def _tips_beside_a_service(h, sim):
+    # Only the business in which somebody gets tips matters, the employer's for an
+    # employee (26 U.S.C. 224(d)(2)(B)).
+    rows = person_facts(h).values()
+    return any(r["tip_income"] and r["sstb_self_employment_income"] for r in rows)
+
+
 def _state_fault(states, hits, reason):
     where = f"states/{states.lower()}/tax/" if len(states) == 2 else "states/"
     return Fault(hits.__name__[1:], tuple(states.split()), reason, where, hits)
@@ -2463,6 +2470,14 @@ FAULTS = (
         "Premiums count in full where the premium tax credit pays part of them.",
         "variables/household/expense/health/self_employed_health_insurance_premiums.py",
         _premiums,
+    ),
+    Fault(
+        "tips_beside_a_service",
+        (),
+        "Nobody with a service business, such as music, can deduct tips from a job.",
+        "irs/income/taxable_income/deductions/tip_income/"
+        "tip_income_deduction_occupation_requirement_met.py",
+        _tips_beside_a_service,
     ),
     Fault(
         "wi_standard_deduction",
