@@ -3,6 +3,7 @@
 import json
 import math
 from collections import Counter, defaultdict
+from contextlib import suppress
 from dataclasses import replace
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -984,7 +985,12 @@ def choose(answers, floors, size, states, rng, extra=frozenset()):
     One pass through the shuffled homes takes whatever helps a floor. If that isn't
     enough, homes change places one by one: one with something that is short comes in,
     and the one that is missed least goes. What is left over fills up in random order.
+    Extras only come in where the others aren't enough.
     """
+    if extra:
+        others = {i: row for i, row in answers.items() if i not in extra}
+        with suppress(ValueError):
+            return choose(others, floors, size, states, rng)
     pool = sorted(answers)
     rng.shuffle(pool)
     pool.sort(key=extra.__contains__)

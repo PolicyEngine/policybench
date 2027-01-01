@@ -243,16 +243,17 @@ def test_a_formula_that_gives_nothing():
 
 
 @pytest.mark.parametrize(
-    "state, place",
+    "state, place, pay",
     [
-        ("CO", ("08069", "27425", "80521")),
-        ("NY", ("36055", "63000", "14604")),
-        ("TX", PLACES["TX"]),
+        ("CO", ("08069", "27425", "80521"), 16000),
+        # With less the family gets cash aid, and known_faults_v2 leaves it out.
+        ("NY", ("36055", "63000", "14604"), 30000),
+        ("TX", PLACES["TX"], 16000),
     ],
 )
-def test_nothing_unsaid_about_child_care(monkeypatch, state, place):
+def test_nothing_unsaid_about_child_care(monkeypatch, state, place, pay):
     """Nobody helps to pay for it, and what a state would ask for doesn't matter."""
-    h = poor_family(monkeypatch, state, place, 16000, 3600)
+    h = poor_family(monkeypatch, state, place, pay, 3600)
     assert findings(h) == {}
 
 
