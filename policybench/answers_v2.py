@@ -25,13 +25,17 @@ class Answer:
 # What some states pay back and the engine doesn't have, or that hangs on a fact that
 # the question doesn't give.
 LEFT_OUT = {
+    "AL": "the credit for private school under the CHOOSE Act",
     "CT": "the rebate for older or disabled renters",
     "GA": "the refund in 2026 of income tax for 2024",
     "IA": "the rent reimbursement for older or disabled renters",
     "KS": "the homestead and property tax relief refunds",
     # Its amount goes by the stars of the child care center.
     "LA": "the school readiness credit",
-    "MD": "the property tax credits for homeowners and renters with low incomes",
+    "MD": (
+        "the property tax credits for homeowners and renters with low incomes and the "
+        "credit for student loan debt"
+    ),
     "ME": "the one-time affordability payment and the credit for student loan payments",
     # It goes by the home's taxable value and by a veteran's rating.
     "MI": (
@@ -49,6 +53,7 @@ LEFT_OUT = {
     "NY": (
         "the STAR credit, the energy rebate check and the credit for clean heating fuel"
     ),
+    "OK": "the Parental Choice credit for private school",
     "PA": "the supplement to the property tax rebate",
     "SD": "the refund of sales tax and property tax for older or disabled people",
     "TN": (
@@ -107,7 +112,7 @@ ANSWERS = (
         "State income tax after nonrefundable credits and before refundable credits. "
         "Include surtaxes, minimum taxes, state taxes on capital gains and any other "
         "tax due with the return. Leave out local taxes, payroll taxes, tax on "
-        "purchases and penalties.",
+        "purchases, penalties and what people owe for having no health insurance.",
         ("state_income_tax_before_refundable_credits",),
     ),
     Answer(

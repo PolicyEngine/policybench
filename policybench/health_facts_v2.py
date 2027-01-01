@@ -82,6 +82,14 @@ ALWAYS = (
         )
         | {("person", "ssi_shelter_support_value"): 0.0},
     ),
+    # School meals and WIC ask for it (7 CFR 245.2 and 246.2).
+    Settled(
+        "Everybody in the home lives together as one economic unit.",
+        about=lambda h: any(
+            row.get("relation") not in ("self", "spouse") and row.get("age", 0) >= 18
+            for row in person_facts(h).values()
+        ),
+    ),
     Settled(
         "Members of a tribe live and work outside its reservation and other lands.",
         about=some("is_tribal_member"),
