@@ -174,6 +174,20 @@ COVERED = {
         ),
         CARE_IS_PAID,
     ),
+    # The text gives the facts and not how the law counts them.
+    **dict.fromkeys(
+        (
+            "business_is_qualified",
+            "self_employment_income_would_be_qualified",
+            "sstb_self_employment_income_would_be_qualified",
+        ),
+        "The text says what each business does, and 26 CFR 1.199A-5(b)(2) says which "
+        "services don't qualify in full.",
+    ),
+    "rental_income_would_be_qualified": (
+        "The text gives the hours, the log, the books, the statement and the tenants "
+        "that make a rental a business (Rev. Proc. 2019-38, sections 3.03 and 3.05)."
+    ),
     **dict.fromkeys(
         ("fl_tca_received_cash_assistance", "ia_fip_is_recipient"), RECIPIENT
     ),
@@ -342,6 +356,10 @@ COVERED = {
 }
 
 
+# What a partnership pays somebody for work isn't business income (26 CFR
+# 1.199A-3(b)(2)(ii)(I)), and a partner's share of the profit is. The text doesn't say
+# which of them a partner got for work.
+FOR_WORK = ("partnership_self_employment_net_earnings",)
 # Settled as none, unless one of these facts has a value that starts so. Then the input
 # could mean something that the text doesn't say, and it's tried like the others.
 BUSINESS = (
@@ -395,6 +413,7 @@ YEAR_BEFORE = {
     "weeks_worked",
 }
 UNLESS = {
+    "partnership_s_corp_income_would_be_qualified": (FOR_WORK, ""),
     **dict.fromkeys(REPORTED, (tuple(PROPERTY), "")),
     **dict.fromkeys(HELPED, ((HELP,), "")),
     # A dollar a month for whoever has Medicare and full Medicaid and still has too much

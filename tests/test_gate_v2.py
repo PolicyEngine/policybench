@@ -353,12 +353,50 @@ def test_money_by_the_published_rules_and_yes_or_no_by_december(monkeypatch):
 
 
 def test_a_carpenter():
-    """Whether his work counts as a trade in the sense of section 199A."""
-    tax = ("federal_income_tax",)
-    assert findings(carpenter()) == {
-        ("business_is_qualified", "a", False): tax,
-        ("self_employment_income_would_be_qualified", "a", False): tax,
-    }
+    """The text says what he does, and the law says that it counts as a trade (26
+    U.S.C. 199A(d))."""
+    assert findings(carpenter()) == {}
+
+
+def test_what_makes_a_rental_a_business():
+    """The gate takes that as settled only as long as the text says it (Rev. Proc.
+    2019-38, section 3.03)."""
+    shared = RENT | POWER | dict(household_rental_property_equity=90000)
+    h = whole("TX", shared, dict(age=40, pre_subsidy_rent=7200, rental_income=9000))
+    words = question_v2.text(h, {"a": "Ann"})
+    for fact in (
+        "to another family as its home",
+        "pay the taxes, insurance and repairs",
+        "more than 250 hours every year",
+        "a log of each job with its date, its hours and who did it",
+        "books of its own",
+        "If the owners file a tax return, it includes the statement that the rental "
+        "meets the IRS's safe harbor",
+    ):
+        assert fact in words
+    assert findings(h) == {}
+
+
+def test_what_counts_as_a_partners_property():
+    """It counts for at least ten years after the purchase (26 U.S.C. 199A(b)(6))."""
+    row = dict(partnership_income=275000, partnership_activity="printing")
+    row |= dict(age=40, pre_subsidy_rent=18000)
+    h = whole("TX", RENT | POWER, row | {"unadjusted_basis_qualified_property": 200000})
+    words = question_v2.text(h, {"a": "Ann"})
+    assert (
+        "was $200,000. It bought all of them after 2017, still uses them and writes"
+        in words
+    )
+
+
+def test_what_a_partner_got_for_work():
+    """Pay for work isn't business income, and a share of the profit is."""
+    row = dict(partnership_income=57000, partnership_activity="construction")
+    row |= dict(partnership_self_employment_net_earnings=21000)
+    row |= dict(age=40, pre_subsidy_rent=12000, works_in_the_business=True)
+    h = whole("TX", RENT | POWER, JOB | row)
+    name = "partnership_s_corp_income_would_be_qualified"
+    assert {found for found, _, _ in findings(h)} == {name}
 
 
 @pytest.mark.parametrize(
