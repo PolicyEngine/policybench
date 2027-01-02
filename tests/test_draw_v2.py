@@ -973,6 +973,7 @@ def arguments(output, **changes):
         assumptions=INVENTED,
         year=2026,
         output=output,
+        again=None,
         exclude=exclude,
         zcta=write_zips(output / "zips"),
         public_seed=1,
@@ -1672,3 +1673,247 @@ def test_rare_extras_that_only_a_swap_spares():
     for seed in range(200):
         picked = choose(pool, floors, 3, 0, random.Random(seed), set("DEXYZ"))
         assert set(picked) != {"D", "Q", "X"}
+
+
+SECRET = 987654321987654321
+
+
+@pytest.fixture
+def prior(tmp_path, monkeypatch):
+    homes = [rows(person(age=30 + i), i=i) for i in range(1, 10)]
+    plant(monkeypatch, homes)
+    stream = script.households
+
+    def shuffled(path, year, excluded, rng, zips):
+        available = list(stream(path, year, excluded, rng, zips))
+        rng.shuffle(available)
+        return available
+
+    monkeypatch.setattr(script, "households", shuffled)
+    monkeypatch.setattr(script, "load_assumptions", lambda *a, **kw: ANY)
+    monkeypatch.setattr(script.secrets, "randbits", lambda bits: SECRET)
+    old = tmp_path / "old"
+    script.draw(arguments(old, pool=3), ANY)
+    monkeypatch.setattr(script.secrets, "randbits", pytest.fail)
+    return old
+
+
+def again_args(old, output):
+    inputs = arguments(old.parent / "inputs")
+    args = [str(INVENTED), str(output), "--again", str(old)]
+    args += ["--year", "2026", "--pool", "3", "--public-seed", "1"]
+    args += ["--public-size", "2", "--secret-size", "2"]
+    args += ["--exclude", str(inputs.exclude), "--zcta", str(inputs.zcta)]
+    return args + ["--assumptions", str(INVENTED)]
+
+
+def files(root):
+    return {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+def log_rows(root, label):
+    path = root / script.WORK / f"{label}.jsonl"
+    return list(map(json.loads, path.read_text().splitlines()))
+
+
+def test_again(prior, tmp_path, capsys):
+    for output in (tmp_path / "second", tmp_path / "third"):
+        before = files(prior)
+        script.main(again_args(prior, output))
+        assert files(prior) == before
+        said = capsys.readouterr()
+        assert json.loads(said.out) == {"public": 2, "secret": 2}
+        assert not said.err
+        public = b"".join(files(output / "public").values())
+        secret_hash = script.digest(prior / "secret/key.json")
+        for hidden in (str(SECRET), secret_hash):
+            assert hidden.encode() not in public
+            assert hidden not in said.out
+            assert hidden not in json.dumps(log_rows(output, "public")[0])
+        for label, old, new in zip(script.SETS, keys(prior), keys(output), strict=True):
+            expected = script.digest(prior / label / "key.json")
+            assert log_rows(output, label)[0]["repeats"] == expected
+            assert new["manifest"].pop("repeats") == expected
+            if prior.name == "old":
+                assert {"repeats", "again"}.isdisjoint(log_rows(prior, label)[0])
+                assert "repeats" not in old["manifest"]
+            old["manifest"].pop("repeats", None)
+            assert new == old
+            assert (output / label / "homes.json").read_bytes() == before[
+                Path(label, "homes.json")
+            ]
+        prior = output
+
+
+def test_again_changed_answers(prior, tmp_path, monkeypatch):
+    output = tmp_path / "new"
+    original = script.key
+    picked = {home["id"] for home in keys(prior)[0]["homes"]}
+    refused = min(picked)
+    move = SimpleNamespace(trial=SimpleNamespace(name="block_geoid"))
+    monkeypatch.setattr(
+        script, "unsaid", lambda h, first: [move] if h.id == refused else []
+    )
+
+    def changed(h, first):
+        return dict.fromkeys(original(h, first), 2 if int(h.id) % 2 else 3)
+
+    monkeypatch.setattr(script, "key", changed)
+    script.draw(arguments(output, again=prior, pool=3), ANY)
+    now = {home["id"] for home in keys(output)[0]["homes"]}
+    assert now != picked
+    assert refused not in now
+    old = log_rows(prior, "public")[1:]
+    new = log_rows(output, "public")[1:]
+    assert any(r["id"] == refused and r["left_out"] == "unsaid input" for r in new)
+    # Public picks get no random number in the secret draw, so its order can change.
+    for before, after in zip(old, new, strict=False):
+        assert before["id"] == after["id"]
+    for label in script.SETS:
+        for row in log_rows(output, label)[1:]:
+            if not row["left_out"]:
+                assert set(row["answers"].values()) == {2 if int(row["id"]) % 2 else 3}
+
+
+@pytest.mark.parametrize("label", script.SETS)
+@pytest.mark.parametrize(
+    "field",
+    [
+        "public_seed",
+        "null_seed",
+        "size",
+        "national_sha256",
+        "zcta_sha256",
+        "exclude_sha256",
+        "source_year",
+        "floors",
+        "states",
+        "pool",
+    ],
+)
+def test_again_mismatch(prior, tmp_path, monkeypatch, capsys, field, label):
+    planted = SECRET + 1
+    if field == "size":
+        path = prior / script.WORK / script.DONE
+        data = json.loads(path.read_text())
+        data[label] = planted
+    else:
+        path = prior / label / "key.json"
+        data = json.loads(path.read_text())
+        if field == "public_seed" and label == "public":
+            field = "seed"
+        if field == "null_seed":
+            data["manifest"]["seed"] = None
+        else:
+            data["manifest"][field] = planted
+    path.write_text(json.dumps(data))
+    before = files(prior)
+    output = tmp_path / "new"
+    monkeypatch.setattr(script, "attempt", pytest.fail)
+    with pytest.raises(SystemExit) as caught:
+        script.main(again_args(prior, output))
+    assert files(prior) == before
+    errors = (output / script.WORK / "errors.txt").read_text()
+    assert "The earlier draw had other settings" in errors
+    for number in (SECRET, planted):
+        assert str(number) not in errors
+    said = str(caught.value) + "".join(capsys.readouterr())
+    assert str(SECRET) not in said and str(planted) not in said
+
+
+@pytest.mark.parametrize("field", ["versions", "code_sha256", "assumptions_sha256"])
+def test_again_allowed(prior, tmp_path, field):
+    for label in script.SETS:
+        path = prior / label / "key.json"
+        data = json.loads(path.read_text())
+        data["manifest"][field] = "different"
+        path.write_text(json.dumps(data))
+    script.draw(arguments(tmp_path / "new", again=prior, pool=4), ANY)
+
+
+def test_again_folder(prior, tmp_path, capsys):
+    link = tmp_path / "link"
+    link.symlink_to(prior, target_is_directory=True)
+    for output in (prior, prior / "new", link / "new"):
+        with pytest.raises(SystemExit):
+            script.main(again_args(prior, output))
+        assert "outside the earlier draw" in capsys.readouterr().err
+    (prior / script.WORK / script.DONE).unlink()
+    with pytest.raises(SystemExit):
+        script.main(again_args(prior, tmp_path / "new"))
+    assert "must be finished" in capsys.readouterr().err
+
+
+def test_again_resume(prior, tmp_path, monkeypatch):
+    args = arguments(tmp_path / "new", again=prior, pool=3)
+    attempt = script.attempt
+
+    def stop(home, assumed, seed):
+        if seed == SECRET:
+            raise KeyboardInterrupt
+        return attempt(home, assumed, seed)
+
+    monkeypatch.setattr(script, "attempt", stop)
+    with pytest.raises(KeyboardInterrupt):
+        script.draw(args, ANY)
+    monkeypatch.setattr(script, "attempt", attempt)
+    other = tmp_path / "copy"
+    for path, content in files(prior).items():
+        (other / path).parent.mkdir(parents=True, exist_ok=True)
+        (other / path).write_bytes(content)
+    for folder in (None, other):
+        args.again = folder
+        with pytest.raises(ValueError, match="The earlier start had other settings"):
+            script.draw(args, ANY)
+    args.again = prior
+    script.draw(args, ANY)
+    assert [k["homes"] for k in keys(args.output)] == [k["homes"] for k in keys(prior)]
+
+
+def test_by_state(tmp_path, monkeypatch):
+    homes = [rows(person(age=30 + i), i=i) for i in range(1, 10)]
+    del homes[0]["household"]["state_fips"]
+    homes[1]["household"].update(state_fips=48, county_fips="48453", place_fips="")
+    met, duplicate, unknown = [rows(i=i) for i in (10, 11, 12)]
+    met["person"][0]["PERIDNUM"] = homes[2]["person"][0]["PERIDNUM"]
+    unknown["household"]["state_fips"] = 72
+    homes[3:3] = [met, duplicate, unknown]
+    plant(monkeypatch, homes)
+    monkeypatch.setattr(script, "text", lambda h, n: "3" if h.id == "11" else h.id)
+    attempt = script.attempt
+
+    def rare(home, assumed, seed):
+        row = attempt(home, assumed, seed)
+        row["nonzero"] = ["tanf"] if int(row["id"]) >= 4 else []
+        return row
+
+    monkeypatch.setattr(script, "attempt", rare)
+    monkeypatch.setattr(script, "possible", lambda home: {"tanf"})
+    script.draw(arguments(tmp_path), A | {"floors": {"tanf": 1}})
+    log = log_rows(tmp_path, "public")[1:]
+    assert [row["state"] for row in log] == [None, "TX", "CO", "CO", None, "CO", "CO"]
+    assert log[0]["left_out"] and log[4]["left_out"]
+    public, secret = keys(tmp_path)
+    rejected = public["manifest"]["left_out"]
+    assert rejected["same survey home"] == rejected["duplicate text"] == 1
+    counts = public["manifest"]["by_state"]
+    assert list(counts) == ["CO", "TX", "unknown"]
+    assert counts == {
+        "CO": {"tried": 5, "passed": 3},
+        "TX": {"tried": 1, "passed": 1},
+        "unknown": {"tried": 2, "passed": 0},
+    }
+    for key in (public, secret):
+        m = key["manifest"]
+        states = m["by_state"].values()
+        assert sum(s["tried"] for s in states) == m["tried"] + m["extra_tried"]
+        assert sum(s["passed"] for s in states) == m["pool"] + m["extra_pool"]
+
+
+def test_again_capitals(prior, capsys):
+    upper = prior.with_name(prior.name.upper())
+    if not upper.exists():
+        pytest.skip("case-sensitive filesystem")
+    with pytest.raises(SystemExit):
+        script.main(again_args(prior, upper / "new"))
+    assert "outside the earlier draw" in capsys.readouterr().err

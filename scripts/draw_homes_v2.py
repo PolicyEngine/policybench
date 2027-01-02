@@ -2,6 +2,7 @@
 
 A draw takes hours. Each household's outcome is saved at once, and a later start with
 the same arguments goes on from there, also with a larger pool.
+Use `--again EARLIER` to draw afresh in another folder with a finished draw's seeds.
 
 `public` gets the public homes and their key, and nothing else. Everything else stays in
 `secret`: the secret homes and their key, and in `secret/work` what became of each
@@ -43,6 +44,7 @@ from policybench.draw_v2 import (
     ASSUMPTIONS,
     RARE,
     REASONS,
+    STATE,
     LeftOut,
     _id,
     choose,
@@ -324,14 +326,47 @@ def earlier(path, common, seed):
     return seed, {row["id"]: row for row in outcomes}
 
 
+def repeat(args, common):
+    """Reuse the seeds, allowing a larger pool and changes to versions, code and
+    assumptions so we can try a new engine, this program or new assumptions."""
+    root = args.again
+    sizes = json.loads((root / WORK / DONE).read_text())
+    fixed = common.keys() - {"versions", "code_sha256", "assumptions_sha256"}
+    settings = {}
+    for label in SETS:
+        path = root / label / "key.json"
+        data = path.read_bytes()
+        old = json.loads(data)["manifest"]
+        field = "seed" if label == "public" else "public_seed"
+        # Require an integer seed because earlier would make a new one for None.
+        if (
+            old[field] != args.public_seed
+            or sizes[label] != getattr(args, f"{label}_size")
+            or old["pool"] > args.pool
+            or any(old[k] != common[k] for k in fixed)
+            or type(old["seed"]) is not int
+        ):
+            raise ValueError("The earlier draw had other settings.")
+        settings[label] = {
+            "seed": old["seed"],
+            "repeats": hashlib.sha256(data).hexdigest(),
+        }
+    return settings
+
+
 def collect(args, assumed, label, excluded, met, texts, common, floors):
     """Fill one pool. `met` and `texts` are the people and texts already used."""
     work = args.output / WORK
     path = work / f"{label}.jsonl"
-    seed = args.public_seed if label == "public" else None
+    seed = args.public_seed if label == "public" else common.get("seed")
+    if "repeats" in common:
+        # A restart needs the same folder. Omit its path from the manifest
+        # because we publish the public manifest.
+        common = common | {"again": str(args.again.resolve())}
     seed, done = earlier(path, common, seed)
     rng = random.Random(seed)
     rejected = Counter(dict.fromkeys(REASONS, 0))
+    by_state = {}
     pool, met, texts = {}, set(met), set(texts)
     zips = zip_codes(args.zcta)
     tried, last = 0, -math.inf
@@ -346,6 +381,9 @@ def collect(args, assumed, label, excluded, met, texts, common, floors):
                 extra_tried += 1
             tried += 1
             key = _id(rows["household"]["household_id"])
+            state = STATE.get(_id(rows["household"].get("state_fips")).zfill(2))
+            totals = by_state.setdefault(state or "unknown", {"tried": 0, "passed": 0})
+            totals["tried"] += 1
             # The national file holds many homes more than once, in other places.
             people = {str(r["PERIDNUM"]) for r in rows["person"]}
             if people & met:
@@ -362,7 +400,7 @@ def collect(args, assumed, label, excluded, met, texts, common, floors):
                     note_error(args.output)
                     if rejected["engine error"] >= 10 + tried // 20:
                         raise
-                log.write(json.dumps(row) + "\n")
+                log.write(json.dumps(row | {"state": state}) + "\n")
                 log.flush()
             reason = row["left_out"]
             if not reason and row["nameless"] in texts:
@@ -370,6 +408,7 @@ def collect(args, assumed, label, excluded, met, texts, common, floors):
             if reason:
                 rejected[reason] += 1
             else:
+                totals["passed"] += 1
                 met |= people
                 texts.add(row["nameless"])
                 pool[key] = row | {"people": people}
@@ -388,6 +427,7 @@ def collect(args, assumed, label, excluded, met, texts, common, floors):
         "pool": len(pool) - len(extra),
         "extra_tried": extra_tried,
         "extra_pool": len(extra),
+        "by_state": dict(sorted(by_state.items())),
     }
     return pool, rng, extra, counts | {"seed": seed, "left_out": rejected}
 
@@ -425,12 +465,14 @@ def draw(args, assumed):
         "floors": floors,
         "states": assumed["states"],
     }
+    settings = repeat(args, common) if args.again else {}
     excluded = set(args.exclude.read_text().split())
     met, texts, result = survey_people(args.file, excluded), set(), {}
     for label, size in zip(SETS, (args.public_size, args.secret_size), strict=True):
         required = scaled(floors, size)
+        current = common | settings.get(label, {})
         pool, rng, extra, counts = collect(
-            args, assumed, label, excluded, met, texts, common, required
+            args, assumed, label, excluded, met, texts, current, required
         )
         flags = {
             i: {"state": row["home"]["state"], **dict.fromkeys(row["nonzero"], True)}
@@ -442,7 +484,7 @@ def draw(args, assumed):
             excluded.add(i)
             met |= pool[i]["people"]
             texts.add(pool[i]["nameless"])
-        manifest = common | counts
+        manifest = current | counts
         manifest["nonzero"] = {q: sum(q in flags[i] for i in selected) for q in floors}
         # Homes of the search for rare benefits, and which of these they have.
         added = [i for i in selected if i in extra]
@@ -508,6 +550,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--again", type=Path, help="repeat a finished draw")
     parser.add_argument("--assumptions", type=Path, default=ASSUMPTIONS)
     parser.add_argument("--zcta", type=Path, required=True)
     parser.add_argument("--exclude", type=Path, required=True)
@@ -523,6 +566,12 @@ def main(argv=None):
         if not path.is_file():
             parser.error("missing input file")
     root = outside_git(args.output, parser)
+    if args.again:
+        if not (args.again / WORK / DONE).is_file():
+            parser.error("the earlier draw must be finished")
+        for parent in (root, *root.parents):
+            if parent.exists() and parent.samefile(args.again):
+                parser.error("output must be outside the earlier draw")
     try:
         assumed = load_assumptions(args.assumptions, production=True)
     except ValueError as error:
