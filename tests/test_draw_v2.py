@@ -1873,7 +1873,12 @@ def test_by_state(tmp_path, monkeypatch):
     homes = [rows(person(age=30 + i), i=i) for i in range(1, 10)]
     del homes[0]["household"]["state_fips"]
     homes[1]["household"].update(state_fips=48, county_fips="48453", place_fips="")
+    met, duplicate, unknown = [rows(i=i) for i in (10, 11, 12)]
+    met["person"][0]["PERIDNUM"] = homes[2]["person"][0]["PERIDNUM"]
+    unknown["household"]["state_fips"] = 72
+    homes[3:3] = [met, duplicate, unknown]
     plant(monkeypatch, homes)
+    monkeypatch.setattr(script, "text", lambda h, n: "3" if h.id == "11" else h.id)
     attempt = script.attempt
 
     def rare(home, assumed, seed):
@@ -1885,15 +1890,17 @@ def test_by_state(tmp_path, monkeypatch):
     monkeypatch.setattr(script, "possible", lambda home: {"tanf"})
     script.draw(arguments(tmp_path), A | {"floors": {"tanf": 1}})
     log = log_rows(tmp_path, "public")[1:]
-    assert [row["state"] for row in log] == [None, "TX", "CO", "CO", "CO"]
-    assert log[0]["left_out"]
+    assert [row["state"] for row in log] == [None, "TX", "CO", "CO", None, "CO", "CO"]
+    assert log[0]["left_out"] and log[4]["left_out"]
     public, secret = keys(tmp_path)
+    rejected = public["manifest"]["left_out"]
+    assert rejected["same survey home"] == rejected["duplicate text"] == 1
     counts = public["manifest"]["by_state"]
     assert list(counts) == ["CO", "TX", "unknown"]
     assert counts == {
-        "CO": {"tried": 3, "passed": 3},
+        "CO": {"tried": 5, "passed": 3},
         "TX": {"tried": 1, "passed": 1},
-        "unknown": {"tried": 1, "passed": 0},
+        "unknown": {"tried": 2, "passed": 0},
     }
     for key in (public, secret):
         m = key["manifest"]
