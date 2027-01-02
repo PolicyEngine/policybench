@@ -1780,6 +1780,7 @@ def test_again_changed_answers(prior, tmp_path, monkeypatch):
     "field",
     [
         "public_seed",
+        "null_seed",
         "size",
         "national_sha256",
         "zcta_sha256",
@@ -1791,21 +1792,33 @@ def test_again_changed_answers(prior, tmp_path, monkeypatch):
     ],
 )
 def test_again_mismatch(prior, tmp_path, monkeypatch, capsys, field, label):
+    planted = SECRET + 1
     if field == "size":
         path = prior / script.WORK / script.DONE
         data = json.loads(path.read_text())
-        data[label] = SECRET
+        data[label] = planted
     else:
         path = prior / label / "key.json"
         data = json.loads(path.read_text())
         if field == "public_seed" and label == "public":
             field = "seed"
-        data["manifest"][field] = SECRET
+        if field == "null_seed":
+            data["manifest"]["seed"] = None
+        else:
+            data["manifest"][field] = planted
     path.write_text(json.dumps(data))
+    before = files(prior)
+    output = tmp_path / "new"
     monkeypatch.setattr(script, "attempt", pytest.fail)
     with pytest.raises(SystemExit) as caught:
-        script.main(again_args(prior, tmp_path / "new"))
-    assert str(SECRET) not in str(caught.value) + "".join(capsys.readouterr())
+        script.main(again_args(prior, output))
+    assert files(prior) == before
+    errors = (output / script.WORK / "errors.txt").read_text()
+    assert "The earlier draw had other settings" in errors
+    for number in (SECRET, planted):
+        assert str(number) not in errors
+    said = str(caught.value) + "".join(capsys.readouterr())
+    assert str(SECRET) not in said and str(planted) not in said
 
 
 @pytest.mark.parametrize("field", ["versions", "code_sha256", "assumptions_sha256"])
