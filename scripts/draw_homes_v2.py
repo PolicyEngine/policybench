@@ -561,10 +561,11 @@ def main(argv=None):
             parser.error("missing input file")
     root = outside_git(args.output, parser)
     if args.again:
-        if root.is_relative_to(args.again.resolve()):
-            parser.error("output must be outside the earlier draw")
         if not (args.again / WORK / DONE).is_file():
             parser.error("the earlier draw must be finished")
+        for parent in (root, *root.parents):
+            if parent.exists() and parent.samefile(args.again):
+                parser.error("output must be outside the earlier draw")
     try:
         assumed = load_assumptions(args.assumptions, production=True)
     except ValueError as error:
