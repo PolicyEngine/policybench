@@ -459,7 +459,7 @@ def draw(args, assumed):
         "floors": floors,
         "states": assumed["states"],
     }
-    settings = repeat(args, common) if getattr(args, "again", None) else {}
+    settings = repeat(args, common) if args.again else {}
     excluded = set(args.exclude.read_text().split())
     met, texts, result = survey_people(args.file, excluded), set(), {}
     for label, size in zip(SETS, (args.public_size, args.secret_size), strict=True):
