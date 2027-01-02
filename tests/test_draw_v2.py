@@ -1672,3 +1672,169 @@ def test_rare_extras_that_only_a_swap_spares():
     for seed in range(200):
         picked = choose(pool, floors, 3, 0, random.Random(seed), set("DEXYZ"))
         assert set(picked) != {"D", "Q", "X"}
+
+
+SECRET = 987654321987654321
+
+
+@pytest.fixture
+def prior(tmp_path, monkeypatch):
+    homes = [rows(person(age=30 + i), i=i) for i in range(1, 10)]
+    plant(monkeypatch, homes)
+    stream = script.households
+
+    def shuffled(path, year, excluded, rng, zips):
+        available = list(stream(path, year, excluded, rng, zips))
+        rng.shuffle(available)
+        return available
+
+    monkeypatch.setattr(script, "households", shuffled)
+    monkeypatch.setattr(script, "load_assumptions", lambda *a, **kw: ANY)
+    monkeypatch.setattr(script.secrets, "randbits", lambda bits: SECRET)
+    old = tmp_path / "old"
+    script.draw(arguments(old, pool=3), ANY)
+    monkeypatch.setattr(script.secrets, "randbits", pytest.fail)
+    return old
+
+
+def again_args(old, output):
+    inputs = arguments(old.parent / "inputs")
+    args = [str(INVENTED), str(output), "--again", str(old)]
+    args += ["--year", "2026", "--pool", "3", "--public-seed", "1"]
+    args += ["--public-size", "2", "--secret-size", "2"]
+    args += ["--exclude", str(inputs.exclude), "--zcta", str(inputs.zcta)]
+    return args + ["--assumptions", str(INVENTED)]
+
+
+def files(root):
+    return {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+def log_rows(root, label):
+    path = root / script.WORK / f"{label}.jsonl"
+    return list(map(json.loads, path.read_text().splitlines()))
+
+
+def test_again(prior, tmp_path, capsys):
+    for output in (tmp_path / "second", tmp_path / "third"):
+        before = files(prior)
+        script.main(again_args(prior, output))
+        assert files(prior) == before
+        said = capsys.readouterr()
+        assert json.loads(said.out) == {"public": 2, "secret": 2}
+        assert not said.err
+        public = b"".join(files(output / "public").values())
+        secret_hash = script.digest(prior / "secret/key.json")
+        for hidden in (str(SECRET), secret_hash):
+            assert hidden.encode() not in public
+            assert hidden not in said.out
+            assert hidden not in json.dumps(log_rows(output, "public")[0])
+        for label, old, new in zip(script.SETS, keys(prior), keys(output), strict=True):
+            expected = script.digest(prior / label / "key.json")
+            assert log_rows(output, label)[0]["repeats"] == expected
+            assert new["manifest"].pop("repeats") == expected
+            if prior.name == "old":
+                assert "repeats" not in log_rows(prior, label)[0]
+                assert "repeats" not in old["manifest"]
+            old["manifest"].pop("repeats", None)
+            assert new == old
+            assert (output / label / "homes.json").read_bytes() == before[
+                Path(label, "homes.json")
+            ]
+        prior = output
+
+
+def test_again_changed_answers(prior, tmp_path, monkeypatch):
+    output = tmp_path / "new"
+    original = script.key
+
+    def changed(h, first):
+        return dict.fromkeys(original(h, first), 2 if int(h.id) % 2 else 3)
+
+    monkeypatch.setattr(script, "key", changed)
+    script.draw(arguments(output, again=prior, pool=3), ANY)
+    for label in script.SETS:
+        old = log_rows(prior, label)[1:]
+        new = log_rows(output, label)[1:]
+        assert [r["id"] for r in new] == [r["id"] for r in old]
+        assert all(
+            set(r["answers"].values()) == {2 if int(r["id"]) % 2 else 3} for r in new
+        )
+
+
+@pytest.mark.parametrize("label", script.SETS)
+@pytest.mark.parametrize(
+    "field",
+    [
+        "public_seed",
+        "size",
+        "national_sha256",
+        "zcta_sha256",
+        "exclude_sha256",
+        "source_year",
+        "floors",
+        "states",
+        "pool",
+    ],
+)
+def test_again_mismatch(prior, tmp_path, monkeypatch, capsys, field, label):
+    if field == "size":
+        path = prior / script.WORK / script.DONE
+        data = json.loads(path.read_text())
+        data[label] = SECRET
+    else:
+        path = prior / label / "key.json"
+        data = json.loads(path.read_text())
+        if field == "public_seed" and label == "public":
+            field = "seed"
+        data["manifest"][field] = SECRET
+    path.write_text(json.dumps(data))
+    monkeypatch.setattr(script, "attempt", pytest.fail)
+    with pytest.raises(SystemExit) as caught:
+        script.main(again_args(prior, tmp_path / "new"))
+    assert str(SECRET) not in str(caught.value) + "".join(capsys.readouterr())
+
+
+@pytest.mark.parametrize("field", ["versions", "code_sha256", "assumptions_sha256"])
+def test_again_allowed(prior, tmp_path, field):
+    for label in script.SETS:
+        path = prior / label / "key.json"
+        data = json.loads(path.read_text())
+        data["manifest"][field] = "different"
+        path.write_text(json.dumps(data))
+    script.draw(arguments(tmp_path / "new", again=prior, pool=4), ANY)
+
+
+def test_again_folder(prior, tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        script.main(again_args(prior, prior))
+    assert "outside the earlier draw" in capsys.readouterr().err
+    unfinished = arguments(tmp_path / "unfinished")
+    with pytest.raises(SystemExit):
+        script.main(again_args(unfinished.output, tmp_path / "new"))
+    assert "must be finished" in capsys.readouterr().err
+
+
+def test_again_resume(prior, tmp_path, monkeypatch):
+    args = arguments(tmp_path / "new", again=prior, pool=3)
+    attempt = script.attempt
+
+    def stop(home, assumed, seed):
+        if seed == SECRET:
+            raise KeyboardInterrupt
+        return attempt(home, assumed, seed)
+
+    monkeypatch.setattr(script, "attempt", stop)
+    with pytest.raises(KeyboardInterrupt):
+        script.draw(args, ANY)
+    monkeypatch.setattr(script, "attempt", attempt)
+    other = tmp_path / "copy"
+    for path, content in files(prior).items():
+        (other / path).parent.mkdir(parents=True, exist_ok=True)
+        (other / path).write_bytes(content)
+    for args.again in (None, other):
+        with pytest.raises(ValueError, match="The earlier start had other settings"):
+            script.draw(args, ANY)
+    args.again = prior
+    script.draw(args, ANY)
+    assert [k["homes"] for k in keys(args.output)] == [k["homes"] for k in keys(prior)]

@@ -324,11 +324,38 @@ def earlier(path, common, seed):
     return seed, {row["id"]: row for row in outcomes}
 
 
+def repeat(args, common):
+    root = args.again
+    sizes = json.loads((root / WORK / DONE).read_text())
+    fixed = common.keys() - {"versions", "code_sha256", "assumptions_sha256"}
+    settings = {}
+    for label in SETS:
+        path = root / label / "key.json"
+        data = path.read_bytes()
+        old = json.loads(data)["manifest"]
+        public = "seed" if label == "public" else "public_seed"
+        if (
+            old[public] != args.public_seed
+            or sizes[label] != getattr(args, f"{label}_size")
+            or old["pool"] > args.pool
+            or any(old[k] != common[k] for k in fixed)
+            or type(old["seed"]) is not int
+        ):
+            raise ValueError("The earlier draw had other settings.")
+        settings[label] = {
+            "seed": old["seed"],
+            "repeats": hashlib.sha256(data).hexdigest(),
+        }
+    return settings
+
+
 def collect(args, assumed, label, excluded, met, texts, common, floors):
     """Fill one pool. `met` and `texts` are the people and texts already used."""
     work = args.output / WORK
     path = work / f"{label}.jsonl"
-    seed = args.public_seed if label == "public" else None
+    seed = args.public_seed if label == "public" else common.get("seed")
+    if "repeats" in common:
+        common = common | {"again": str(args.again.resolve())}
     seed, done = earlier(path, common, seed)
     rng = random.Random(seed)
     rejected = Counter(dict.fromkeys(REASONS, 0))
@@ -425,12 +452,14 @@ def draw(args, assumed):
         "floors": floors,
         "states": assumed["states"],
     }
+    settings = repeat(args, common) if getattr(args, "again", None) else {}
     excluded = set(args.exclude.read_text().split())
     met, texts, result = survey_people(args.file, excluded), set(), {}
     for label, size in zip(SETS, (args.public_size, args.secret_size), strict=True):
         required = scaled(floors, size)
+        current = common | settings.get(label, {})
         pool, rng, extra, counts = collect(
-            args, assumed, label, excluded, met, texts, common, required
+            args, assumed, label, excluded, met, texts, current, required
         )
         flags = {
             i: {"state": row["home"]["state"], **dict.fromkeys(row["nonzero"], True)}
@@ -442,7 +471,7 @@ def draw(args, assumed):
             excluded.add(i)
             met |= pool[i]["people"]
             texts.add(pool[i]["nameless"])
-        manifest = common | counts
+        manifest = current | counts
         manifest["nonzero"] = {q: sum(q in flags[i] for i in selected) for q in floors}
         # Homes of the search for rare benefits, and which of these they have.
         added = [i for i in selected if i in extra]
@@ -508,6 +537,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--again", type=Path, help="repeat a finished draw")
     parser.add_argument("--assumptions", type=Path, default=ASSUMPTIONS)
     parser.add_argument("--zcta", type=Path, required=True)
     parser.add_argument("--exclude", type=Path, required=True)
@@ -523,6 +553,11 @@ def main(argv=None):
         if not path.is_file():
             parser.error("missing input file")
     root = outside_git(args.output, parser)
+    if args.again:
+        if root.is_relative_to(args.again.resolve()):
+            parser.error("output must be outside the earlier draw")
+        if not (args.again / WORK / DONE).is_file():
+            parser.error("the earlier draw must be finished")
     try:
         assumed = load_assumptions(args.assumptions, production=True)
     except ValueError as error:
