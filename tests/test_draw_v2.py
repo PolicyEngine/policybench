@@ -1832,12 +1832,15 @@ def test_again_allowed(prior, tmp_path, field):
 
 
 def test_again_folder(prior, tmp_path, capsys):
+    link = tmp_path / "link"
+    link.symlink_to(prior, target_is_directory=True)
+    for output in (prior, prior / "new", link / "new"):
+        with pytest.raises(SystemExit):
+            script.main(again_args(prior, output))
+        assert "outside the earlier draw" in capsys.readouterr().err
+    (prior / script.WORK / script.DONE).unlink()
     with pytest.raises(SystemExit):
-        script.main(again_args(prior, prior))
-    assert "outside the earlier draw" in capsys.readouterr().err
-    unfinished = arguments(tmp_path / "unfinished")
-    with pytest.raises(SystemExit):
-        script.main(again_args(unfinished.output, tmp_path / "new"))
+        script.main(again_args(prior, tmp_path / "new"))
     assert "must be finished" in capsys.readouterr().err
 
 
@@ -1897,3 +1900,12 @@ def test_by_state(tmp_path, monkeypatch):
         states = m["by_state"].values()
         assert sum(s["tried"] for s in states) == m["tried"] + m["extra_tried"]
         assert sum(s["passed"] for s in states) == m["pool"] + m["extra_pool"]
+
+
+def test_again_capitals(prior, capsys):
+    upper = prior.with_name(prior.name.upper())
+    if not upper.exists():
+        pytest.skip("case-sensitive filesystem")
+    with pytest.raises(SystemExit):
+        script.main(again_args(prior, upper / "new"))
+    assert "outside the earlier draw" in capsys.readouterr().err
