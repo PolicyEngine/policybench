@@ -43,6 +43,7 @@ from policybench.draw_v2 import (
     ASSUMPTIONS,
     RARE,
     REASONS,
+    STATE,
     LeftOut,
     _id,
     choose,
@@ -359,6 +360,7 @@ def collect(args, assumed, label, excluded, met, texts, common, floors):
     seed, done = earlier(path, common, seed)
     rng = random.Random(seed)
     rejected = Counter(dict.fromkeys(REASONS, 0))
+    by_state = {}
     pool, met, texts = {}, set(met), set(texts)
     zips = zip_codes(args.zcta)
     tried, last = 0, -math.inf
@@ -373,6 +375,9 @@ def collect(args, assumed, label, excluded, met, texts, common, floors):
                 extra_tried += 1
             tried += 1
             key = _id(rows["household"]["household_id"])
+            state = STATE.get(_id(rows["household"].get("state_fips")).zfill(2))
+            totals = by_state.setdefault(state or "unknown", {"tried": 0, "passed": 0})
+            totals["tried"] += 1
             # The national file holds many homes more than once, in other places.
             people = {str(r["PERIDNUM"]) for r in rows["person"]}
             if people & met:
@@ -389,7 +394,7 @@ def collect(args, assumed, label, excluded, met, texts, common, floors):
                     note_error(args.output)
                     if rejected["engine error"] >= 10 + tried // 20:
                         raise
-                log.write(json.dumps(row) + "\n")
+                log.write(json.dumps(row | {"state": state}) + "\n")
                 log.flush()
             reason = row["left_out"]
             if not reason and row["nameless"] in texts:
@@ -397,6 +402,7 @@ def collect(args, assumed, label, excluded, met, texts, common, floors):
             if reason:
                 rejected[reason] += 1
             else:
+                totals["passed"] += 1
                 met |= people
                 texts.add(row["nameless"])
                 pool[key] = row | {"people": people}
@@ -415,6 +421,7 @@ def collect(args, assumed, label, excluded, met, texts, common, floors):
         "pool": len(pool) - len(extra),
         "extra_tried": extra_tried,
         "extra_pool": len(extra),
+        "by_state": dict(sorted(by_state.items())),
     }
     return pool, rng, extra, counts | {"seed": seed, "left_out": rejected}
 

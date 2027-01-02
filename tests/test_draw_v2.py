@@ -1838,3 +1838,36 @@ def test_again_resume(prior, tmp_path, monkeypatch):
     args.again = prior
     script.draw(args, ANY)
     assert [k["homes"] for k in keys(args.output)] == [k["homes"] for k in keys(prior)]
+
+
+def test_by_state(tmp_path, monkeypatch):
+    homes = [rows(person(age=30 + i), i=i) for i in range(1, 10)]
+    del homes[0]["household"]["state_fips"]
+    homes[1]["household"].update(state_fips=48, county_fips="48453", place_fips="")
+    plant(monkeypatch, homes)
+    attempt = script.attempt
+
+    def rare(home, assumed, seed):
+        row = attempt(home, assumed, seed)
+        row["nonzero"] = ["tanf"] if int(row["id"]) >= 4 else []
+        return row
+
+    monkeypatch.setattr(script, "attempt", rare)
+    monkeypatch.setattr(script, "possible", lambda home: {"tanf"})
+    script.draw(arguments(tmp_path), A | {"floors": {"tanf": 1}})
+    log = log_rows(tmp_path, "public")[1:]
+    assert [row["state"] for row in log] == [None, "TX", "CO", "CO", "CO"]
+    assert log[0]["left_out"]
+    public, secret = keys(tmp_path)
+    counts = public["manifest"]["by_state"]
+    assert list(counts) == ["CO", "TX", "unknown"]
+    assert counts == {
+        "CO": {"tried": 3, "passed": 3},
+        "TX": {"tried": 1, "passed": 1},
+        "unknown": {"tried": 1, "passed": 0},
+    }
+    for key in (public, secret):
+        m = key["manifest"]
+        states = m["by_state"].values()
+        assert sum(s["tried"] for s in states) == m["tried"] + m["extra_tried"]
+        assert sum(s["passed"] for s in states) == m["pool"] + m["extra_pool"]
