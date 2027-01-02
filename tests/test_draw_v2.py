@@ -1735,7 +1735,7 @@ def test_again(prior, tmp_path, capsys):
             assert log_rows(output, label)[0]["repeats"] == expected
             assert new["manifest"].pop("repeats") == expected
             if prior.name == "old":
-                assert "repeats" not in log_rows(prior, label)[0]
+                assert {"repeats", "again"}.isdisjoint(log_rows(prior, label)[0])
                 assert "repeats" not in old["manifest"]
             old["manifest"].pop("repeats", None)
             assert new == old
@@ -1861,7 +1861,8 @@ def test_again_resume(prior, tmp_path, monkeypatch):
     for path, content in files(prior).items():
         (other / path).parent.mkdir(parents=True, exist_ok=True)
         (other / path).write_bytes(content)
-    for args.again in (None, other):
+    for folder in (None, other):
+        args.again = folder
         with pytest.raises(ValueError, match="The earlier start had other settings"):
             script.draw(args, ANY)
     args.again = prior
