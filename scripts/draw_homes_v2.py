@@ -2,6 +2,7 @@
 
 A draw takes hours. Each household's outcome is saved at once, and a later start with
 the same arguments goes on from there, also with a larger pool.
+Use `--again EARLIER` to draw afresh in another folder with a finished draw's seeds.
 
 `public` gets the public homes and their key, and nothing else. Everything else stays in
 `secret`: the secret homes and their key, and in `secret/work` what became of each
@@ -326,6 +327,8 @@ def earlier(path, common, seed):
 
 
 def repeat(args, common):
+    """Reuse the seeds, allowing a larger pool and changes to versions, code and
+    assumptions so we can try a new engine, this program or new assumptions."""
     root = args.again
     sizes = json.loads((root / WORK / DONE).read_text())
     fixed = common.keys() - {"versions", "code_sha256", "assumptions_sha256"}
@@ -334,9 +337,10 @@ def repeat(args, common):
         path = root / label / "key.json"
         data = path.read_bytes()
         old = json.loads(data)["manifest"]
-        public = "seed" if label == "public" else "public_seed"
+        field = "seed" if label == "public" else "public_seed"
+        # Require an integer seed because earlier would make a new one for None.
         if (
-            old[public] != args.public_seed
+            old[field] != args.public_seed
             or sizes[label] != getattr(args, f"{label}_size")
             or old["pool"] > args.pool
             or any(old[k] != common[k] for k in fixed)
@@ -356,6 +360,8 @@ def collect(args, assumed, label, excluded, met, texts, common, floors):
     path = work / f"{label}.jsonl"
     seed = args.public_seed if label == "public" else common.get("seed")
     if "repeats" in common:
+        # A restart needs the same folder. Omit its path from the manifest
+        # because we publish the public manifest.
         common = common | {"again": str(args.again.resolve())}
     seed, done = earlier(path, common, seed)
     rng = random.Random(seed)
