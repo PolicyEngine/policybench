@@ -1748,19 +1748,31 @@ def test_again(prior, tmp_path, capsys):
 def test_again_changed_answers(prior, tmp_path, monkeypatch):
     output = tmp_path / "new"
     original = script.key
+    picked = {home["id"] for home in keys(prior)[0]["homes"]}
+    refused = min(picked)
+    move = SimpleNamespace(trial=SimpleNamespace(name="block_geoid"))
+    monkeypatch.setattr(
+        script, "unsaid", lambda h, first: [move] if h.id == refused else []
+    )
 
     def changed(h, first):
         return dict.fromkeys(original(h, first), 2 if int(h.id) % 2 else 3)
 
     monkeypatch.setattr(script, "key", changed)
     script.draw(arguments(output, again=prior, pool=3), ANY)
+    now = {home["id"] for home in keys(output)[0]["homes"]}
+    assert now != picked
+    assert refused not in now
+    old = log_rows(prior, "public")[1:]
+    new = log_rows(output, "public")[1:]
+    assert any(r["id"] == refused and r["left_out"] == "unsaid input" for r in new)
+    # Public picks get no random number in the secret draw, so its order can change.
+    for before, after in zip(old, new, strict=False):
+        assert before["id"] == after["id"]
     for label in script.SETS:
-        old = log_rows(prior, label)[1:]
-        new = log_rows(output, label)[1:]
-        assert [r["id"] for r in new] == [r["id"] for r in old]
-        assert all(
-            set(r["answers"].values()) == {2 if int(r["id"]) % 2 else 3} for r in new
-        )
+        for row in log_rows(output, label)[1:]:
+            if not row["left_out"]:
+                assert set(row["answers"].values()) == {2 if int(row["id"]) % 2 else 3}
 
 
 @pytest.mark.parametrize("label", script.SETS)
